@@ -18,7 +18,7 @@ const NAV = {
   admin: ["Overview", "Accounts", "Students", "Classes & Subjects", "Examinations", "Attendance", "Finance", "Promotion", "Reports", "Announcements", "Audit Logs"],
   student: ["My Overview", "My Results", "My Attendance", "My Timetable", "Announcements"],
   student_affairs: ["Overview", "Register Student", "Student Records", "Attendance", "Announcements"],
-  financial: ["Overview", "Record Payment", "Payments", "Expenses", "Student Debts", "Reports"],
+  financial: ["Overview", "Payments", "Payment Records", "Student Debts", "Reports"],
   teacher: ["Overview", "My Classes", "Enter Marks", "My Results", "Timetable"]
 };
 
@@ -155,7 +155,7 @@ export default function App() {
 }
 
 function navIcon(label) {
-  const map = { Overview:LayoutDashboard, "My Overview":LayoutDashboard, Accounts:ShieldCheck, Students:Users, "Student Records":Users, "Register Student":Plus, "Classes & Subjects":BookOpen, Examinations:ClipboardList, Attendance:CalendarDays, Finance:Wallet, "Record Payment":Wallet, Payments:Wallet, Expenses:Wallet, "Student Debts":Wallet, Reports:FileText, "Audit Logs":Activity, "My Results":GraduationCap, "My Attendance":CalendarDays, "My Timetable":CalendarDays, Announcements:Bell, "My Classes":Users, "Enter Marks":ClipboardList, Timetable:CalendarDays, Promotion:RefreshCw };
+  const map = { Overview:LayoutDashboard, "My Overview":LayoutDashboard, Accounts:ShieldCheck, Students:Users, "Student Records":Users, "Register Student":Plus, "Classes & Subjects":BookOpen, Examinations:ClipboardList, Attendance:CalendarDays, Finance:Wallet, "Record Payment":Wallet, "Payment Records":Wallet, Payments:Wallet, "Student Debts":Wallet, Reports:FileText, "Audit Logs":Activity, "My Results":GraduationCap, "My Attendance":CalendarDays, "My Timetable":CalendarDays, Announcements:Bell, "My Classes":Users, "Enter Marks":ClipboardList, Timetable:CalendarDays, Promotion:RefreshCw };
   const Icon = map[label] || LayoutDashboard;
   return <Icon size={18}/>;
 }
@@ -243,7 +243,8 @@ function Dashboard({ role, page, profile, setNotice }) {
   if (page === "Accounts") return <Accounts setNotice={setNotice}/>;
   if (page === "Enter Marks") return <EnterMarks profile={profile} setNotice={setNotice}/>;
   if (page === "Examinations") return <Examinations setNotice={setNotice}/>;
-  if (page === "Finance" || page === "Record Payment" || page === "Payments" || page === "Expenses" || page === "Student Debts") return <Finance page={page} setNotice={setNotice} profile={profile}/>;
+  if (page === "Finance" || page === "Payments" || page === "Payment Records" || page === "Student Debts") return <Finance page={page} setNotice={setNotice} profile={profile} role={role}/>;
+  if (page === "Reports" && role === "financial") return <FinancialReports setNotice={setNotice}/>;
   if (page === "My Results") return <Results rows={rows} loading={loading}/>;
   if (page === "Classes & Subjects") return <Classes/>;
   if (page === "Reports" || page === "Audit Logs") return <Reports page={page}/>;
@@ -262,12 +263,12 @@ function Overview({role,stats,profile,loading,setNotice}) {
   return <><div className="welcome"><div><div className="eyebrow dark">YOUR WORKSPACE</div><h2>Welcome back, {profile.full_name?.split(" ")[0]}.</h2><p>Here is your {ROLES[role].toLowerCase()} workspace for {SCHOOL.toLowerCase()}.</p></div><div className="date-chip"><CalendarDays size={16}/>{new Date().toLocaleDateString()}</div></div>
     <div className="stat-grid">{cards.map(([label,value,Icon])=><div className="stat-card" key={label}><div className="stat-top"><span>{label}</span><Icon size={19}/></div><strong>{loading?"…":value}</strong><small>Current school records</small></div>)}</div>
     <div className="section-heading"><div><h3>Quick access</h3><p>Choose a section from the menu to continue.</p></div></div>
-    <div className="quick-grid">{(role==="admin"?["Accounts","Students","Examinations","Promotion","Reports"]:role==="student_affairs"?["Register Student","Student Records","Attendance"]:role==="financial"?["Record Payment","Payments","Expenses","Student Debts"]:role==="teacher"?["My Classes","Enter Marks","My Results","Timetable"]:["My Results","My Attendance","My Timetable","Announcements"]).map(x=><div className="quick-card" key={x}><div className="quick-icon">{navIcon(x)}</div><b>{x}</b><span>Open section <ChevronRight size={14}/></span></div>)}</div>
+    <div className="quick-grid">{(role==="admin"?["Accounts","Students","Examinations","Promotion","Reports"]:role==="student_affairs"?["Register Student","Student Records","Attendance"]:role==="financial"?["Payments","Payment Records","Student Debts","Reports"]:role==="teacher"?["My Classes","Enter Marks","My Results","Timetable"]:["My Results","My Attendance","My Timetable","Announcements"]).map(x=><div className="quick-card" key={x}><div className="quick-icon">{navIcon(x)}</div><b>{x}</b><span>Open section <ChevronRight size={14}/></span></div>)}</div>
   </>;
 }
 
 function RegisterStudent({setNotice,onDone}) {
-  const [form,setForm]=useState({full_name:"",gender:"",class_name:"F1",admission_year:String(new Date().getFullYear()),password:""});
+  const [form,setForm]=useState({full_name:"",gender:"",class_name:"F1",admission_year:String(new Date().getFullYear()),password:"",fee_exempt:false});
   const [created,setCreated]=useState(null); const [busy,setBusy]=useState(false);
   const change=e=>setForm({...form,[e.target.name]:e.target.value});
   async function submit(e) {
@@ -301,7 +302,15 @@ function RegisterStudent({setNotice,onDone}) {
         throw new Error(message);
       }
       if (data?.error) throw new Error(data.error);
-      setCreated(data); setForm({full_name:"",gender:"",class_name:"F1",admission_year:String(new Date().getFullYear()),password:""});
+      if (form.fee_exempt && data?.login_id) {
+        const {data: prof, error: pe} = await supabase.from("profiles").select("id").eq("login_id", data.login_id).single();
+        if (pe) throw new Error("Ardayga waa la diiwaangeliyey, balse FREE lama dejin: " + pe.message);
+        const {data: st, error: se} = await supabase.from("students").select("id").eq("profile_id", prof.id).single();
+        if (se) throw new Error("Ardayga waa la diiwaangeliyey, balse FREE lama dejin: " + se.message);
+        const {error: fe} = await supabase.rpc("set_student_fee_exempt", {p_student_id:st.id,p_fee_exempt:true});
+        if (fe) throw fe;
+      }
+      setCreated(data); setForm({full_name:"",gender:"",class_name:"F1",admission_year:String(new Date().getFullYear()),password:"",fee_exempt:false});
       onDone?.(); setNotice("Ardayga si guul leh ayaa loo diiwaangeliyey.");
     } catch(err) { setNotice(err.message||"Student registration failed."); }
     setBusy(false);
@@ -314,6 +323,7 @@ function RegisterStudent({setNotice,onDone}) {
       <Field label="Admission year"><input name="admission_year" type="number" min="2000" max="2099" value={form.admission_year} onChange={change} required/></Field>
       <Field label="Gender"><select name="gender" value={form.gender} onChange={change}><option value="">Select</option><option>Male</option><option>Female</option></select></Field>
       <Field label="Student password (leave blank for auto-generated)"><input name="password" minLength="8" value={form.password} onChange={change} placeholder="At least 8 characters" type="text"/></Field>
+      <Field label="Monthly school fee"><select value={form.fee_exempt?"free":"normal"} onChange={e=>setForm({...form,fee_exempt:e.target.value==="free"})}><option value="normal">Normal fee</option><option value="free">FREE (fee waived)</option></select></Field>
       <div className="form-actions"><button className="primary-btn" disabled={busy}>{busy?"Creating...":"Register student"} <Plus size={17}/></button></div>
     </form>
     <div className="hint">ID format: AISS + year (2 digits) + yearly sequence. Example: AISS26001, AISS26002, AISS27001.</div>
@@ -356,7 +366,8 @@ function StudentRecords({role}) {
       gender:student.gender||"",
       parent_name:student.parent_name||"",
       parent_phone:student.parent_phone||"",
-      active:student.profiles?.active===true
+      active:student.profiles?.active===true,
+      fee_exempt:student.fee_exempt===true
     });
   }
 
@@ -373,6 +384,7 @@ function StudentRecords({role}) {
       p_parent_phone:editing.parent_phone,
       p_active:editing.active
     });
+    if (!error) { const {error: feeError}=await supabase.rpc("set_student_fee_exempt",{p_student_id:editing.id,p_fee_exempt:editing.fee_exempt}); if (feeError) { setSaving(false); alert("Xogta waa la cusboonaysiiyey, balse FREE lama beddelin: "+feeError.message); return; } }
     setSaving(false);
     if(error) {
       alert("Student lama kaydin: "+error.message);
@@ -403,6 +415,7 @@ function StudentRecords({role}) {
         <Field label="Gender"><select value={editing.gender} onChange={e=>setEditing({...editing,gender:e.target.value})}><option value="">Not specified</option><option value="Male">Male</option><option value="Female">Female</option></select></Field>
         <Field label="Parent name"><input value={editing.parent_name} onChange={e=>setEditing({...editing,parent_name:e.target.value})}/></Field>
         <Field label="Parent phone"><input type="tel" value={editing.parent_phone} onChange={e=>setEditing({...editing,parent_phone:e.target.value})}/></Field>
+        <Field label="Monthly school fee"><select value={editing.fee_exempt?"free":"normal"} onChange={e=>setEditing({...editing,fee_exempt:e.target.value==="free"})}><option value="normal">Normal fee</option><option value="free">FREE (fee waived)</option></select></Field>
         <Field label="Account status"><select value={editing.active?"active":"inactive"} onChange={e=>setEditing({...editing,active:e.target.value==="active"})}><option value="active">Active</option><option value="inactive">Inactive</option></select></Field>
         <div className="form-actions"><button type="button" className="secondary-btn" disabled={saving} onClick={()=>setEditing(null)}>Cancel</button><button className="primary-btn" disabled={saving}>{saving?"Saving...":"Save changes"}</button></div>
       </form>
@@ -599,16 +612,63 @@ function Examinations({setNotice}) {
   return <div className="panel"><div className="panel-title"><div><h2>Examination Publishing</h2><p>Academic Year: {academicYearLabel(activeYear)}. Admin publishes each stage after checking marks.</p></div><ClipboardList/></div><div className="publish-grid">{["F1","F2","F3","F4"].map(c=><div className="publish-card" key={c}><h3>{c}</h3>{[["first_monthly","First Monthly"],["midterm_exam","Midterm"],["second_monthly","Second Monthly"],["final_exam","Final"]].map(([v,l])=><button key={v} className="secondary-btn small" disabled={!activeYear} onClick={()=>publish(c,v)}>{l} <ChevronRight size={14}/></button>)}</div>)}</div><DataTable rows={rows} columns={["class_name","exam_stage","published","created_at"]}/></div>;
 }
 
-function Finance({page,setNotice,profile}) {
-  const [students,setStudents]=useState([]);const [form,setForm]=useState({student_id:"",amount:"",payment_date:today(),description:"School fees",category:"school_fees"});const [rows,setRows]=useState([]);
-  useEffect(()=>{(async()=>{const {data}=await supabase.from("students").select("id,profiles:profile_id(full_name,login_id)");setStudents(data||[]);const {data:r}=await supabase.from(page==="Expenses"?"expenses":"payments").select("*").order("created_at",{ascending:false}).limit(100);setRows(r||[]);})();},[page]);
-  async function save(e){e.preventDefault();const table=page==="Expenses"?"expenses":"payments";const payload=page==="Expenses"?{amount:Number(form.amount),expense_date:form.payment_date,description:form.description,category:form.category,recorded_by:profile.id}:{student_id:form.student_id,amount:Number(form.amount),payment_date:form.payment_date,description:form.description,category:form.category,recorded_by:profile.id};const {error}=await supabase.from(table).insert(payload);setNotice(error?error.message:"Transaction saved.");if(!error){const {data}=await supabase.from(table).select("*").order("created_at",{ascending:false}).limit(100);setRows(data||[]);}}
-  if(page==="Finance"||page==="Overview") return <div className="panel"><h2>Financial Management</h2><p>Record school fees, partial payments, expenses and outstanding balances.</p><div className="quick-grid"><div className="quick-card"><Wallet/><b>Payments</b><span>Record and view student payments</span></div><div className="quick-card"><Activity/><b>Expenses</b><span>Track school expenditure</span></div><div className="quick-card"><FileText/><b>Debts</b><span>Review unpaid balances</span></div></div></div>;
-  if(page==="Student Debts") return <Debts students={students}/>;
-  return <div className="two-col"><div className="panel form-panel"><h2>{page==="Expenses"?"Record Expense":"Record Student Payment"}</h2><form onSubmit={save} className="stack">{page!=="Expenses"&&<Field label="Student"><select required value={form.student_id} onChange={e=>setForm({...form,student_id:e.target.value})}><option value="">Select student</option>{students.map(s=><option value={s.id}>{s.profiles?.full_name} ({s.profiles?.login_id})</option>)}</select></Field>}<Field label="Amount"><input type="number" min="0.01" step="0.01" required value={form.amount} onChange={e=>setForm({...form,amount:e.target.value})}/></Field><Field label="Date"><input type="date" value={form.payment_date} onChange={e=>setForm({...form,payment_date:e.target.value})}/></Field><Field label="Category"><input value={form.category} onChange={e=>setForm({...form,category:e.target.value})}/></Field><Field label="Description"><input value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/></Field><button className="primary-btn">Save transaction</button></form></div><div className="panel"><h2>Recent transactions</h2><DataTable rows={rows} columns={["amount","category","description","payment_date"]}/></div></div>;
+function Finance({page,setNotice,profile,role}) {
+  const [students,setStudents]=useState([]),[months,setMonths]=useState([]),[feeRows,setFeeRows]=useState([]);
+  const [fee,setFee]=useState(""),[className,setClassName]=useState("F1"),[monthId,setMonthId]=useState(""),[search,setSearch]=useState("");
+  const [selected,setSelected]=useState(null),[amount,setAmount]=useState(""),[payDate,setPayDate]=useState(today()),[busy,setBusy]=useState(false);
+  const [academicYears,setAcademicYears]=useState([]),[yearId,setYearId]=useState(""),[monthDate,setMonthDate]=useState(today().slice(0,7)+"-01"),[monthLabel,setMonthLabel]=useState("");
+  const [history,setHistory]=useState([]);
+  const isAdmin=role==="admin";
+  async function loadBase(){
+    const [{data:st,error:se},{data:ms},{data:setting},{data:ys},{data:payHistory}] = await Promise.all([
+      supabase.from("students").select("id,class_name,fee_exempt,profiles:profile_id(full_name,login_id,active)").order("class_name"),
+      supabase.from("fee_months").select("id,academic_year_id,month_start,month_label,is_open,academic_years:academic_year_id(year_label,year,end_year)").order("month_start",{ascending:false}),
+      supabase.from("school_fee_settings").select("monthly_fee").eq("id",1).maybeSingle(),
+      supabase.from("academic_years").select("id,year_label,year,end_year,active").order("year",{ascending:false}),
+      supabase.from("payments").select("amount,payment_date,receipt_no,description,monthly_fee_id").not("monthly_fee_id","is",null).order("created_at",{ascending:false}).limit(50)
+    ]);
+    if(se) setNotice(se.message);
+    setStudents(st||[]);setMonths(ms||[]);setFee(setting?.monthly_fee??"");setAcademicYears(ys||[]);setHistory(payHistory||[]);
+    const active=(ys||[]).find(y=>y.active);if(active)setYearId(active.id);
+  }
+  async function loadMonthRows(id){
+    if(!id){setFeeRows([]);return;}
+    const {data,error}=await supabase.from("student_monthly_fees").select("id,student_id,fee_amount,is_free,students:student_id(id,class_name,profiles:profile_id(full_name,login_id)),payments(amount,payment_date,receipt_no,description)").eq("fee_month_id",id);
+    if(error){setNotice(error.message);return;}setFeeRows(data||[]);
+  }
+  useEffect(()=>{loadBase();},[]);
+  useEffect(()=>{if(monthId)loadMonthRows(monthId);},[monthId]);
+  const selectedMonth=months.find(m=>m.id===monthId);
+  const filteredStudents=students.filter(s=>s.class_name===className && `${s.profiles?.full_name||""} ${s.profiles?.login_id||""}`.toLowerCase().includes(search.toLowerCase()));
+  const rows=feeRows.filter(r=>r.students?.class_name===className && `${r.students?.profiles?.full_name||""} ${r.students?.profiles?.login_id||""}`.toLowerCase().includes(search.toLowerCase())).map(r=>({...r,paid:(r.payments||[]).reduce((n,x)=>n+Number(x.amount||0),0)}));
+  async function setGlobalFee(e){e.preventDefault();setBusy(true);const {error}=await supabase.rpc("set_school_monthly_fee",{p_monthly_fee:Number(fee)});setBusy(false);setNotice(error?error.message:"Lacagta billaha ah waa la dejiyey.");}
+  async function openMonth(e){e.preventDefault();setBusy(true);try{const yr=academicYears.find(y=>y.id===yearId);if(!yr)throw new Error("Dooro sannad-dugsiyeedka.");const d=new Date(monthDate+"T00:00:00");const label=monthLabel.trim()||d.toLocaleDateString("en-US",{month:"long",year:"numeric"});const {error}=await supabase.rpc("open_school_fee_month",{p_academic_year_id:yearId,p_month_start:monthDate,p_month_label:label});if(error)throw error;setNotice("Bisha dugsiga waa la furay, khidmadahana waa la sameeyey.");await loadBase();}catch(err){setNotice(err.message);}setBusy(false);}
+  async function savePayment(e){e.preventDefault();if(!selected)return;setBusy(true);const {error}=await supabase.rpc("record_monthly_fee_payment",{p_monthly_fee_id:selected.id,p_amount:Number(amount),p_payment_date:payDate,p_description:"Monthly school fee"});setBusy(false);if(error){setNotice(error.message);return;}setNotice("Lacag-bixinta waa la diiwaangeliyey.");setAmount("");setSelected(null);await loadMonthRows(monthId);const {data:h}=await supabase.from("payments").select("amount,payment_date,receipt_no,description,monthly_fee_id").not("monthly_fee_id","is",null).order("created_at",{ascending:false}).limit(50);setHistory(h||[]);}
+  if(page==="Finance") return <div className="stack">
+    <div className="panel"><h2>School Monthly Fee Settings</h2><p className="muted">Admin-ku hal mar ayuu dejinayaa lacagta billaha ah. Bisha la furo oo keliya ayaa lacag lagu xisaabinayaa.</p><form className="form-grid" onSubmit={setGlobalFee}><Field label="Monthly fee (USD)"><input type="number" min="0" step="0.01" required value={fee} onChange={e=>setFee(e.target.value)} disabled={!isAdmin}/></Field>{isAdmin&&<div className="form-actions"><button className="primary-btn" disabled={busy}>Save monthly fee</button></div>}</form><p className="hint">Current monthly fee: <b>{fee===""?"Not configured":"$"+money(fee)}</b></p></div>
+    {isAdmin&&<div className="panel"><h2>Open a School Month</h2><p className="muted">Fur bilaha dugsigu shaqaynayo oo keliya. Markaad furto, fee-ga bishaas ayaa loo sameynayaa ardayda markaas Normal ah; FREE laguma dallacayo.</p><form className="form-grid" onSubmit={openMonth}><Field label="Academic year"><select required value={yearId} onChange={e=>setYearId(e.target.value)}><option value="">Select year</option>{academicYears.map(y=><option key={y.id} value={y.id}>{y.year_label||`${y.year}/${y.end_year}`}</option>)}</select></Field><Field label="Month"><input type="date" required value={monthDate} onChange={e=>setMonthDate(e.target.value.slice(0,7)+"-01")}/></Field><Field label="Month label (optional)"><input value={monthLabel} onChange={e=>setMonthLabel(e.target.value)} placeholder="e.g. January 2027"/></Field><div className="form-actions"><button className="primary-btn" disabled={busy}>Open month & assess fees</button></div></form></div>}
+    <div className="panel"><h2>Opened Fee Months</h2><DataTable rows={months} columns={["month_label","month_start","is_open"]}/></div>
+  </div>;
+  if(page==="Payments") return <div className="panel"><div className="panel-title"><div><h2>Monthly Payment Status</h2><p className="muted">Dooro class-ka, kadib bisha. FREE, Paid, Partially Paid iyo Unpaid ayaa la muujinayaa.</p></div><Wallet/></div><div className="form-grid"><Field label="Class"><select value={className} onChange={e=>setClassName(e.target.value)}>{["F1","F2","F3","F4"].map(c=><option key={c}>{c}</option>)}</select></Field><Field label="Month"><select value={monthId} onChange={e=>setMonthId(e.target.value)}><option value="">Select month</option>{months.map(m=><option key={m.id} value={m.id}>{m.month_label}</option>)}</select></Field><Field label="Search student"><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Student ID or name"/></Field></div>{!monthId?<p className="empty">Dooro bisha si loo arko xaaladda lacag-bixinta.</p>:<div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Name</th><th>Due</th><th>Paid</th><th>Balance</th><th>Status</th></tr></thead><tbody>{rows.map(r=>{const bal=Math.max(0,Number(r.fee_amount)-r.paid);const status=r.is_free?"FREE":bal===0?"Paid":r.paid>0?"Partially Paid":"Unpaid";return <tr key={r.id}><td>{r.students?.profiles?.login_id}</td><td>{r.students?.profiles?.full_name}</td><td>${money(r.fee_amount)}</td><td>${money(r.paid)}</td><td>${money(bal)}</td><td><span className="pill">{status}</span></td></tr>;})}</tbody></table>{!rows.length&&<p className="empty">Ma jiraan arday/bishaas la diiwaangeliyey fasalkan.</p>}</div>}</div>;
+  if(page==="Payment Records") return <div className="two-col"><div className="panel form-panel"><h2>Record Actual Payment</h2><p className="muted">Raadi ardayga, dooro bisha, kadib geli lacagta dhab ahaan la bixiyey.</p><div className="stack"><Field label="Class"><select value={className} onChange={e=>{setClassName(e.target.value);setSelected(null);}}>{["F1","F2","F3","F4"].map(c=><option key={c}>{c}</option>)}</select></Field><Field label="Search student by ID/name"><input value={search} onChange={e=>setSearch(e.target.value)}/></Field><Field label="Month"><select value={monthId} onChange={e=>{setMonthId(e.target.value);setSelected(null);}}><option value="">Select month</option>{months.filter(m=>m.is_open).map(m=><option key={m.id} value={m.id}>{m.month_label}</option>)}</select></Field></div><div className="stack" style={{marginTop:14}}>{filteredStudents.map(st=>{const fr=feeRows.find(x=>x.student_id===st.id);return <button type="button" key={st.id} className="secondary-btn" onClick={()=>setSelected(fr||null)} disabled={!fr||fr.is_free}>{st.profiles?.full_name} ({st.profiles?.login_id}) {fr?.is_free?"— FREE":!fr?"— Not assessed":"— Select"}</button>;})}</div>{selected&&<form onSubmit={savePayment} className="stack" style={{marginTop:16}}><div className="hint">Remaining: ${money(Math.max(0,Number(selected.fee_amount)-(selected.payments||[]).reduce((n,x)=>n+Number(x.amount||0),0)))}</div><Field label="Amount actually received"><input type="number" min="0.01" step="0.01" required value={amount} onChange={e=>setAmount(e.target.value)}/></Field><Field label="Payment date"><input type="date" value={payDate} onChange={e=>setPayDate(e.target.value)}/></Field><button className="primary-btn" disabled={busy}>Save payment & create receipt</button></form>}</div><div className="panel"><h2>Recent Payment Records</h2><DataTable rows={history} columns={["amount","payment_date","receipt_no","description"]}/><p className="muted">Receipt number is generated automatically when a payment is saved.</p></div></div>;
+  if(page==="Student Debts") return <StudentMonthlyDebts students={students} months={months}/>;
+  return <div className="panel"><h2>Financial</h2><p>Choose a financial section from the menu.</p></div>;
+}
+function StudentMonthlyDebts({students,months}){
+ const [items,setItems]=useState([]),[q,setQ]=useState(""),[className,setClassName]=useState("F1");
+ useEffect(()=>{(async()=>{const {data,error}=await supabase.from("student_monthly_fees").select("id,student_id,fee_amount,is_free,fee_months:fee_month_id(id,month_label,month_start),students:student_id(class_name,profiles:profile_id(full_name,login_id)),payments(amount)");if(error)console.error(error);setItems(data||[]);})();},[]);
+ const filtered=items.filter(x=>x.students?.class_name===className&&(`${x.students?.profiles?.full_name||""} ${x.students?.profiles?.login_id||""}`).toLowerCase().includes(q.toLowerCase()));
+ const byStudent=new Map();filtered.forEach(x=>{const k=x.student_id;const v=byStudent.get(k)||{name:x.students?.profiles?.full_name,id:x.students?.profiles?.login_id,due:0,paid:0,months:[]};const paid=(x.payments||[]).reduce((a,p)=>a+Number(p.amount||0),0);v.due+=Number(x.fee_amount||0);v.paid+=paid;v.months.push({month:x.fee_months?.month_label,due:Number(x.fee_amount||0),paid,balance:Math.max(0,Number(x.fee_amount||0)-paid)});byStudent.set(k,v);});
+ return <div className="panel"><h2>Student Monthly Debts</h2><p className="muted">Wadarta deynta bilaha la furay; FREE laguma darin.</p><div className="form-grid"><Field label="Class"><select value={className} onChange={e=>setClassName(e.target.value)}>{["F1","F2","F3","F4"].map(c=><option key={c}>{c}</option>)}</select></Field><Field label="Search"><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Student ID or name"/></Field></div><div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Name</th><th>Total Due</th><th>Total Paid</th><th>Balance</th></tr></thead><tbody>{[...byStudent.entries()].map(([id,v])=><tr key={id}><td>{v.id}</td><td>{v.name}</td><td>${money(v.due)}</td><td>${money(v.paid)}</td><td><b>${money(Math.max(0,v.due-v.paid))}</b></td></tr>)}</tbody></table></div></div>;
+}
+function FinancialReports({setNotice}){
+ const [rows,setRows]=useState([]),[students,setStudents]=useState([]),[months,setMonths]=useState([]),[className,setClassName]=useState("F1"),[monthId,setMonthId]=useState(""),[studentId,setStudentId]=useState("");
+ useEffect(()=>{(async()=>{const [{data:s},{data:m},{data:r}]=await Promise.all([supabase.from("students").select("id,class_name,profiles:profile_id(full_name,login_id)"),supabase.from("fee_months").select("id,month_label,month_start").order("month_start"),supabase.from("student_monthly_fees").select("id,student_id,fee_amount,is_free,fee_months:fee_month_id(id,month_label,month_start),students:student_id(class_name,profiles:profile_id(full_name,login_id)),payments(amount,payment_date,receipt_no)")]);setStudents(s||[]);setMonths(m||[]);setRows(r||[]);})();},[]);
+ const list=rows.filter(r=>r.students?.class_name===className&&(!monthId||r.fee_months?.id===monthId)&&(!studentId||r.student_id===studentId)&&!r.is_free).map(r=>{const paid=(r.payments||[]).reduce((n,p)=>n+Number(p.amount||0),0);return {...r,paid,balance:Math.max(0,Number(r.fee_amount)-paid)};}).filter(r=>r.balance>0);
+ const print=()=>window.print();
+ return <div className="panel"><div className="panel-title"><div><h2>Monthly Fee Reports</h2><p className="muted">Liiska ardayda lagu leeyahay iyo bilaha aan si buuxda loo bixin.</p></div><FileText/></div><div className="form-grid"><Field label="Class"><select value={className} onChange={e=>setClassName(e.target.value)}>{["F1","F2","F3","F4"].map(c=><option key={c}>{c}</option>)}</select></Field><Field label="Month"><select value={monthId} onChange={e=>setMonthId(e.target.value)}><option value="">All months</option>{months.map(m=><option key={m.id} value={m.id}>{m.month_label}</option>)}</select></Field><Field label="Student"><select value={studentId} onChange={e=>setStudentId(e.target.value)}><option value="">All debtors</option>{students.filter(s=>s.class_name===className).map(s=><option key={s.id} value={s.id}>{s.profiles?.login_id} — {s.profiles?.full_name}</option>)}</select></Field><div className="form-actions"><button className="primary-btn" onClick={print}>Print report</button></div></div><div id="print-area"><h3>{studentId?"Individual Student Fee Report":"Students with Outstanding School Fees"}</h3><div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Student</th><th>Month</th><th>Due</th><th>Paid</th><th>Balance</th></tr></thead><tbody>{list.map(r=><tr key={r.id}><td>{r.students?.profiles?.login_id}</td><td>{r.students?.profiles?.full_name}</td><td>{r.fee_months?.month_label}</td><td>${money(r.fee_amount)}</td><td>${money(r.paid)}</td><td>${money(r.balance)}</td></tr>)}</tbody></table></div><p><b>Total outstanding: ${money(list.reduce((n,r)=>n+r.balance,0))}</b></p></div></div>;
 }
 
-function Debts({students}) {const [fees,setFees]=useState([]);useEffect(()=>{(async()=>{const {data}=await supabase.from("student_fee_balances").select("*");setFees(data||[]);})();},[]);return <div className="panel"><h2>Student Debts</h2><p className="muted">Balances depend on fee assessments entered by school administration.</p><DataTable rows={fees} columns={["student_id","total_due","total_paid","balance"]}/></div>;}
 function Results({rows,loading}) {
   const subjects = [
     "English", "Somali", "Arabic", "Islamic", "History", "Geography",
