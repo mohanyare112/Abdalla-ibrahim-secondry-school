@@ -494,22 +494,54 @@ function MyAttendance({profile}) {
 
 function Promotion({setNotice}) {
   const [activeYear, setActiveYear] = useState(null);
+  const [academicYears, setAcademicYears] = useState([]);
   const [targetYear, setTargetYear] = useState("");
   const [busy,setBusy]=useState(false);
   const [preview,setPreview]=useState(null);
   const [loading,setLoading]=useState(true);
 
+  async function loadAcademicYears() {
+    const { data, error } = await supabase
+      .from("academic_years")
+      .select("id,year,end_year,year_label,active")
+      .order("year", { ascending: false });
+    if (error) throw error;
+    const rows = data || [];
+    setAcademicYears(rows);
+    const current = rows.find(y => y.active === true) || null;
+    setActiveYear(current);
+    if (current) setTargetYear(String(Number(current.year) + 1));
+    return rows;
+  }
+
   useEffect(() => {
     (async () => {
       try {
-        const year = await getActiveAcademicYear();
-        setActiveYear(year);
-        setTargetYear(String(Number(year.year) + 1));
+        await loadAcademicYears();
       } catch (error) {
         setNotice(error.message);
       } finally { setLoading(false); }
     })();
   }, []);
+
+  async function makeActive(id) {
+    if (!confirm("Ma hubtaa inaad sannad-dugsiyeedkan ka dhigeyso Active?")) return;
+    setBusy(true);
+    try {
+      // Set the selected year active first, then turn off all other years.
+      const { error: activateError } = await supabase
+        .from("academic_years").update({ active: true }).eq("id", id);
+      if (activateError) throw activateError;
+      const { error: deactivateError } = await supabase
+        .from("academic_years").update({ active: false }).neq("id", id);
+      if (deactivateError) throw deactivateError;
+      await loadAcademicYears();
+      setNotice("Academic Year-ka waa la hawlgeliyey (Active). ");
+    } catch (error) {
+      setNotice("Academic Year lama beddeli karin: " + error.message);
+      try { await loadAcademicYears(); } catch (_) {}
+    } finally { setBusy(false); }
+  }
 
   async function run(dryRun=true) {
     if (!activeYear || !targetYear || Number(targetYear) !== Number(activeYear.year) + 1) {
@@ -526,15 +558,22 @@ function Promotion({setNotice}) {
     setPreview(data);
     if(!dryRun){
       setNotice("Promotion waa la dhammeystiray. Academic Year-ka cusub hadda waa active.");
-      try { const next = await getActiveAcademicYear(); setActiveYear(next); setTargetYear(String(Number(next.year)+1)); }
+      try { await loadAcademicYears(); }
       catch (e) { setNotice(e.message); }
     }
   }
 
   const targetLabel = targetYear ? `${targetYear}/${Number(targetYear)+1}` : "—";
   return <div className="panel form-panel"><div className="panel-title"><div><h2>Academic Year Promotion</h2><p>PASS students advance; FAIL students repeat their class.</p></div><RefreshCw/></div>
-    {loading ? <p className="empty">Loading academic year...</p> : !activeYear ? <div className="hint">Ma jiro sanad-dugsiyeed active ah. Fadlan Admin ha abuuro Academic Year.</div> : <>
-      <div className="hint">Current Academic Year: <strong>{academicYearLabel(activeYear)}</strong></div>
+    <div className="panel" style={{marginBottom:18}}>
+      <div className="panel-title"><div><h3>Academic Year Management</h3><p>Dooro sannadka dugsiga ee hadda shaqaynaya (Active).</p></div><CalendarDays/></div>
+      {loading ? <p className="empty">Loading academic years...</p> : academicYears.length === 0 ? <div className="hint">Weli ma jiro Academic Year la diiwaangeliyey. Hubi jadwalka academic_years ee database-ka.</div> :
+        <div className="table-wrap"><table><thead><tr><th>Academic Year</th><th>Status</th><th>Action</th></tr></thead><tbody>
+          {academicYears.map(y=><tr key={y.id}><td>{academicYearLabel(y)}</td><td><strong>{y.active ? "ACTIVE" : "INACTIVE"}</strong></td><td>{y.active ? <span className="hint">Current year</span> : <button className="secondary-btn" disabled={busy} onClick={()=>makeActive(y.id)}>Make Active</button>}</td></tr>)}
+        </tbody></table></div>}
+    </div>
+    {loading ? <p className="empty">Loading academic year...</p> : !activeYear ? <div className="hint">Ma jiro Academic Year active ah. Liiska kore ka dooro sannadka saxda ah oo riix Make Active.</div> : <>
+      <div className="hint">Current Academic Year: <strong>{academicYearLabel(activeYear)}</strong> — <strong>ACTIVE</strong></div>
       <Field label="Next academic year"><input value={targetLabel} readOnly /></Field>
       <div className="hint">F1 → F2 → F3 → F4. F4 PASS → Graduated. FAIL → remains in current class. Passing mark: 50. Dallacsiin waxay dhacaysaa oo keliya marka ardaygu haysto 11-ka maado Final Average.</div>
       <div className="button-row"><button className="secondary-btn" disabled={busy} onClick={()=>run(true)}>Preview promotion</button><button className="primary-btn" disabled={busy} onClick={()=>{if(confirm(`Ma hubtaa inaad dhammeystirayso ${academicYearLabel(activeYear)} una gudbayso ${targetLabel}?`))run(false);}}>Apply promotion</button></div>
