@@ -323,11 +323,90 @@ function RegisterStudent({setNotice,onDone}) {
 function Field({label,children}) { return <label className="field"><span>{label}</span>{children}</label>; }
 
 function StudentRecords({role}) {
-  const [items,setItems]=useState([]); const [search,setSearch]=useState(""); const [loading,setLoading]=useState(true);
-  useEffect(()=>{(async()=>{let q=supabase.from("students").select("*, profiles:profile_id(full_name,login_id,active)").order("created_at",{ascending:false}); const {data}=await q;setItems(data||[]);setLoading(false);})();},[]);
-  const filtered=items.filter(s=>(s.profiles?.full_name||"").toLowerCase().includes(search.toLowerCase())||(s.profiles?.login_id||"").toLowerCase().includes(search.toLowerCase()));
-  return <div className="panel"><div className="panel-title"><div><h2>Student Records</h2><p>Registered students and their school information.</p></div><Users/></div><div className="searchbox"><Search size={17}/><input placeholder="Search name or student ID" value={search} onChange={e=>setSearch(e.target.value)}/></div>
-    <div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Full name</th><th>Class</th><th>Status</th></tr></thead><tbody>{filtered.map(s=><tr key={s.id}><td>{s.profiles?.login_id}</td><td>{s.profiles?.full_name}</td><td>{s.class_name}</td><td><span className="pill">{s.profiles?.active?"Active":"Inactive"}</span></td></tr>)}</tbody></table>{loading&&<p className="empty">Loading...</p>}{!loading&&!filtered.length&&<p className="empty">No students found.</p>}</div>
+  const [items,setItems]=useState([]);
+  const [search,setSearch]=useState("");
+  const [loading,setLoading]=useState(true);
+  const [editing,setEditing]=useState(null);
+  const [saving,setSaving]=useState(false);
+
+  async function loadStudents() {
+    setLoading(true);
+    const {data,error}=await supabase
+      .from("students")
+      .select("*, profiles:profile_id(full_name,login_id,active)")
+      .order("created_at",{ascending:false});
+    if(error) console.error("Student records loading:",error);
+    setItems(data||[]);
+    setLoading(false);
+  }
+
+  useEffect(()=>{loadStudents();},[]);
+
+  const filtered=items.filter(s=>
+    (s.profiles?.full_name||"").toLowerCase().includes(search.toLowerCase()) ||
+    (s.profiles?.login_id||"").toLowerCase().includes(search.toLowerCase())
+  );
+
+  function startEdit(student) {
+    setEditing({
+      id:student.id,
+      login_id:student.profiles?.login_id||"",
+      full_name:student.profiles?.full_name||"",
+      class_name:student.class_name||"F1",
+      gender:student.gender||"",
+      parent_name:student.parent_name||"",
+      parent_phone:student.parent_phone||"",
+      active:student.profiles?.active===true
+    });
+  }
+
+  async function saveStudent(e) {
+    e.preventDefault();
+    if(!editing) return;
+    setSaving(true);
+    const {error}=await supabase.rpc("update_student_details",{
+      p_student_id:editing.id,
+      p_full_name:editing.full_name.trim(),
+      p_class_name:editing.class_name,
+      p_gender:editing.gender,
+      p_parent_name:editing.parent_name,
+      p_parent_phone:editing.parent_phone,
+      p_active:editing.active
+    });
+    setSaving(false);
+    if(error) {
+      alert("Student lama kaydin: "+error.message);
+      return;
+    }
+    setEditing(null);
+    await loadStudents();
+    alert("Xogta ardayga si guul leh ayaa loo cusboonaysiiyey.");
+  }
+
+  return <div className="panel">
+    <div className="panel-title"><div><h2>Student Records</h2><p>Registered students and their school information.</p></div><Users/></div>
+    <div className="searchbox"><Search size={17}/><input placeholder="Search name or student ID" value={search} onChange={e=>setSearch(e.target.value)}/></div>
+    <div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Full name</th><th>Class</th><th>Status</th><th>Action</th></tr></thead><tbody>
+      {filtered.map(s=><tr key={s.id}>
+        <td>{s.profiles?.login_id}</td><td>{s.profiles?.full_name}</td><td>{s.class_name}</td>
+        <td><span className="pill">{s.profiles?.active?"Active":"Inactive"}</span></td>
+        <td><button type="button" className="secondary-btn small" onClick={()=>startEdit(s)}>Edit</button></td>
+      </tr>)}
+    </tbody></table>{loading&&<p className="empty">Loading...</p>}{!loading&&!filtered.length&&<p className="empty">No students found.</p>}</div>
+
+    {editing&&<div className="panel form-panel" style={{marginTop:20}}>
+      <div className="panel-title"><div><h2>Edit Student Information</h2><p>Student ID-ga lama beddeli karo.</p></div></div>
+      <form className="form-grid" onSubmit={saveStudent}>
+        <Field label="Student ID (Permanent)"><input value={editing.login_id} readOnly disabled/></Field>
+        <Field label="Full name"><input required value={editing.full_name} onChange={e=>setEditing({...editing,full_name:e.target.value})}/></Field>
+        <Field label="Class"><select value={editing.class_name} onChange={e=>setEditing({...editing,class_name:e.target.value})}>{["F1","F2","F3","F4"].map(c=><option key={c}>{c}</option>)}</select></Field>
+        <Field label="Gender"><select value={editing.gender} onChange={e=>setEditing({...editing,gender:e.target.value})}><option value="">Not specified</option><option value="Male">Male</option><option value="Female">Female</option></select></Field>
+        <Field label="Parent name"><input value={editing.parent_name} onChange={e=>setEditing({...editing,parent_name:e.target.value})}/></Field>
+        <Field label="Parent phone"><input type="tel" value={editing.parent_phone} onChange={e=>setEditing({...editing,parent_phone:e.target.value})}/></Field>
+        <Field label="Account status"><select value={editing.active?"active":"inactive"} onChange={e=>setEditing({...editing,active:e.target.value==="active"})}><option value="active">Active</option><option value="inactive">Inactive</option></select></Field>
+        <div className="form-actions"><button type="button" className="secondary-btn" disabled={saving} onClick={()=>setEditing(null)}>Cancel</button><button className="primary-btn" disabled={saving}>{saving?"Saving...":"Save changes"}</button></div>
+      </form>
+    </div>}
   </div>;
 }
 
