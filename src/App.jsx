@@ -613,6 +613,12 @@ function EnterMarks({profile,setNotice}) {
 function Examinations({setNotice}) {
   const [rows,setRows]=useState([]);
   const [activeYear,setActiveYear]=useState(null);
+  const [className,setClassName]=useState("F1");
+  const [stage,setStage]=useState("first_monthly");
+  const [progress,setProgress]=useState({students:0,entered:0,complete:0,subjectCounts:{}});
+  const [checking,setChecking]=useState(false);
+  const subjects=["English","Somali","Arabic","Islamic","History","Geography","Chemistry","Biology","Physics","Mathematics","ICT"];
+  const stages=[["first_monthly","First Monthly"],["midterm_exam","Midterm"],["second_monthly","Second Monthly"],["final_exam","Final"]];
   async function load(){
     try {
       const year = await getActiveAcademicYear();
@@ -623,13 +629,52 @@ function Examinations({setNotice}) {
       setRows(data||[]);
     } catch(error) { setNotice(error.message); }
   }
+  async function loadProgress(){
+    if(!activeYear)return;
+    setChecking(true);
+    try {
+      const {data:students,error:studentError}=await supabase.from("students").select("id").eq("class_name",className);
+      if(studentError)throw studentError;
+      const ids=(students||[]).map(x=>x.id);
+      if(!ids.length){setProgress({students:0,entered:0,complete:0,subjectCounts:{}});setChecking(false);return;}
+      const {data:marks,error:marksError}=await supabase.from("mark_entries").select("student_id,subject_name,score")
+        .eq("academic_year_id",activeYear.id).eq("exam_stage",stage).in("student_id",ids);
+      if(marksError)throw marksError;
+      const valid=(marks||[]).filter(m=>m.score!==null&&m.score!==undefined&&m.score!=="");
+      const subjectCounts={};
+      subjects.forEach(subject=>{subjectCounts[subject]=new Set(valid.filter(m=>m.subject_name===subject).map(m=>m.student_id)).size;});
+      const perStudent={};
+      valid.forEach(m=>{if(!perStudent[m.student_id])perStudent[m.student_id]=new Set();perStudent[m.student_id].add(m.subject_name);});
+      setProgress({students:ids.length,entered:valid.length,complete:ids.filter(id=>(perStudent[id]?.size||0)===subjects.length).length,subjectCounts});
+    } catch(error){setNotice(error.message);}
+    setChecking(false);
+  }
   useEffect(()=>{load();},[]);
-  async function publish(class_name,stage){
-    const {error}=await supabase.rpc("publish_exam_stage",{p_class_name:class_name,p_stage:stage});
-    setNotice(error?error.message:`${stage} results published for ${class_name} (${academicYearLabel(activeYear)}).`);
+  useEffect(()=>{loadProgress();},[activeYear,className,stage]);
+  async function publish(){
+    const {error}=await supabase.rpc("publish_exam_stage",{p_class_name:className,p_stage:stage});
+    setNotice(error?error.message:`${stage} results published for ${className} (${academicYearLabel(activeYear)}).`);
     if(!error) load();
   }
-  return <div className="panel"><div className="panel-title"><div><h2>Examination Publishing</h2><p>Academic Year: {academicYearLabel(activeYear)}. Admin publishes each stage after checking marks.</p></div><ClipboardList/></div><div className="publish-grid">{["F1","F2","F3","F4"].map(c=><div className="publish-card" key={c}><h3>{c}</h3>{[["first_monthly","First Monthly"],["midterm_exam","Midterm"],["second_monthly","Second Monthly"],["final_exam","Final"]].map(([v,l])=><button key={v} className="secondary-btn small" disabled={!activeYear} onClick={()=>publish(c,v)}>{l} <ChevronRight size={14}/></button>)}</div>)}</div><DataTable rows={rows} columns={["class_name","exam_stage","published","created_at"]}/></div>;
+  const enteredSubjects=subjects.filter(s=>(progress.subjectCounts[s]||0)>0).length;
+  const published=rows.some(r=>r.class_name===className&&r.exam_stage===stage&&r.published);
+  return <div className="stack">
+    <div className="panel"><div className="panel-title"><div><h2>Examination Publishing</h2><p>Academic Year: {academicYearLabel(activeYear)}. Hubi inta maado ee marks-kooda la soo geliyey ka hor publish.</p></div><ClipboardList/></div>
+      <div className="form-grid">
+        <Field label="Class"><select value={className} onChange={e=>setClassName(e.target.value)}>{["F1","F2","F3","F4"].map(c=><option key={c}>{c}</option>)}</select></Field>
+        <Field label="Exam stage"><select value={stage} onChange={e=>setStage(e.target.value)}>{stages.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Field>
+      </div>
+      <div className="stat-grid" style={{marginTop:16}}>
+        <div className="stat-card"><span>Maadooyinka la soo geliyey</span><strong>{checking?"…":`${enteredSubjects} / 11`}</strong></div>
+        <div className="stat-card"><span>Maadooyinka aan weli la gelin</span><strong>{checking?"…":`${11-enteredSubjects} / 11`}</strong></div>
+        <div className="stat-card"><span>Marks la geliyey</span><strong>{checking?"…":`${progress.entered} / ${progress.students*11}`}</strong></div>
+        <div className="stat-card"><span>Arday dhammeystiray 11-ka maado</span><strong>{checking?"…":`${progress.complete} / ${progress.students}`}</strong></div>
+      </div>
+      <div className="table-wrap" style={{marginTop:14}}><table><thead><tr><th>Maadada</th><th>Arday marks loo geliyey</th><th>Xaalad</th></tr></thead><tbody>{subjects.map(subject=>{const count=progress.subjectCounts[subject]||0;return <tr key={subject}><td>{subject}</td><td>{count} / {progress.students}</td><td>{count===progress.students&&progress.students>0?"Dhammeystiran":count>0?"Qayb ahaan":"Weli lama gelin"}</td></tr>;})}</tbody></table></div>
+      {published?<p className="hint">Imtixaankan hore ayaa loo publish-gareeyey fasalkan.</p>:<button className="primary-btn" disabled={!activeYear||checking||progress.students===0} onClick={publish}>Publish {stages.find(x=>x[0]===stage)?.[1]} — {className}</button>}
+    </div>
+    <div className="panel"><h3>Publication History</h3><DataTable rows={rows} columns={["class_name","exam_stage","published","created_at"]}/></div>
+  </div>;
 }
 
 function Finance({page,setNotice,profile,role}) {
