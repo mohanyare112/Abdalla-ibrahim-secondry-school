@@ -682,30 +682,77 @@ function Reports({page}) {const [logs,setLogs]=useState([]);useEffect(()=>{if(pa
 function Announcements({role,setNotice}) {
   const [rows,setRows] = useState([]);
   const [form,setForm] = useState({title:"",body:""});
+  const [saving,setSaving] = useState(false);
+  const [loading,setLoading] = useState(true);
+
+  // Only Admin and Student Affairs may publish. Students can view only.
   const canPublish = role === "admin" || role === "student_affairs";
 
   async function loadAnnouncements() {
+    setLoading(true);
     const {data,error} = await supabase
       .from("announcements")
       .select("*")
       .order("created_at",{ascending:false});
+
     if (error) {
       setNotice(error.message);
+      setLoading(false);
       return;
     }
+
     setRows(data || []);
+    setLoading(false);
   }
 
-  useEffect(() => { loadAnnouncements(); }, []);
+  useEffect(() => {
+    loadAnnouncements();
+  }, []);
 
   async function save(e) {
     e.preventDefault();
-    if (!canPublish) return;
-    const {error} = await supabase.from("announcements").insert(form);
-    setNotice(error ? error.message : "Announcement published.");
-    if (!error) {
+
+    if (!canPublish || saving) return;
+
+    const title = form.title.trim();
+    const body = form.body.trim();
+
+    if (!title || !body) {
+      setNotice("Please enter both announcement title and message.");
+      return;
+    }
+
+    setSaving(true);
+
+    try {
+      // The RLS policy requires created_by to equal the signed-in user's ID.
+      const {data: {user}, error: userError} = await supabase.auth.getUser();
+
+      if (userError || !user) {
+        setNotice(userError?.message || "Your login session was not found. Please sign in again.");
+        return;
+      }
+
+      const {error} = await supabase
+        .from("announcements")
+        .insert({
+          title,
+          body,
+          created_by: user.id
+        });
+
+      if (error) {
+        setNotice(error.message);
+        return;
+      }
+
       setForm({title:"",body:""});
+      setNotice("Announcement published successfully.");
       await loadAnnouncements();
+    } catch (error) {
+      setNotice(error?.message || "Could not publish the announcement.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -714,21 +761,38 @@ function Announcements({role,setNotice}) {
       {canPublish && (
         <div className="panel">
           <h2>Create Announcement</h2>
-          <p className="muted">Only school administration can publish announcements.</p>
+          <p className="muted">Admin and Student Affairs can publish announcements. Students can only view them.</p>
           <form className="stack" onSubmit={save}>
             <Field label="Title">
-              <input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} required />
+              <input
+                value={form.title}
+                onChange={e=>setForm({...form,title:e.target.value})}
+                required
+                maxLength={160}
+                disabled={saving}
+              />
             </Field>
             <Field label="Message">
-              <textarea value={form.body} onChange={e=>setForm({...form,body:e.target.value})} required />
+              <textarea
+                value={form.body}
+                onChange={e=>setForm({...form,body:e.target.value})}
+                required
+                disabled={saving}
+              />
             </Field>
-            <button className="primary-btn">Publish announcement</button>
+            <button className="primary-btn" type="submit" disabled={saving}>
+              {saving ? "Publishing..." : "Publish announcement"}
+            </button>
           </form>
         </div>
       )}
       <div className="panel">
         <h2>{canPublish ? "Published Notices" : "School Announcements"}</h2>
-        {!rows.length ? <p className="empty">No announcements available.</p> : rows.map(x=>(
+        {loading ? (
+          <p className="empty">Loading announcements...</p>
+        ) : !rows.length ? (
+          <p className="empty">No announcements available.</p>
+        ) : rows.map(x=>(
           <div className="notice-card" key={x.id || `${x.title}-${x.created_at}`}>
             <b>{x.title}</b>
             <p>{x.body}</p>
