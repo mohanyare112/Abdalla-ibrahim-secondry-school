@@ -15,7 +15,7 @@ const ROLES = {
   teacher: "Teacher"
 };
 const NAV = {
-  admin: ["Overview", "Accounts", "Students", "Classes & Subjects", "Examinations", "Attendance", "Finance", "Promotion", "Reports", "Announcements", "Audit Logs"],
+  admin: ["Overview", "Accounts", "Students", "Classes & Subjects", "Examinations", "Student Results", "Finance", "Promotion", "Announcements"],
   student: ["My Overview", "My Results", "My Attendance", "My Timetable", "Announcements"],
   student_affairs: ["Overview", "Register Student", "Student Records", "Attendance", "Announcements"],
   financial: ["Overview", "Payments", "Payment Records", "Student Debts", "Reports"],
@@ -155,7 +155,7 @@ export default function App() {
 }
 
 function navIcon(label) {
-  const map = { Overview:LayoutDashboard, "My Overview":LayoutDashboard, Accounts:ShieldCheck, Students:Users, "Student Records":Users, "Register Student":Plus, "Classes & Subjects":BookOpen, Examinations:ClipboardList, Attendance:CalendarDays, Finance:Wallet, "Record Payment":Wallet, "Payment Records":Wallet, Payments:Wallet, "Student Debts":Wallet, Reports:FileText, "Audit Logs":Activity, "My Results":GraduationCap, "My Attendance":CalendarDays, "My Timetable":CalendarDays, Announcements:Bell, "My Classes":Users, "Enter Marks":ClipboardList, Timetable:CalendarDays, Promotion:RefreshCw };
+  const map = { Overview:LayoutDashboard, "My Overview":LayoutDashboard, Accounts:ShieldCheck, Students:Users, "Student Records":Users, "Register Student":Plus, "Classes & Subjects":BookOpen, Examinations:ClipboardList, "Student Results":GraduationCap, Attendance:CalendarDays, Finance:Wallet, "Record Payment":Wallet, "Payment Records":Wallet, Payments:Wallet, "Student Debts":Wallet, Reports:FileText, "Audit Logs":Activity, "My Results":GraduationCap, "My Attendance":CalendarDays, "My Timetable":CalendarDays, Announcements:Bell, "My Classes":Users, "Enter Marks":ClipboardList, Timetable:CalendarDays, Promotion:RefreshCw };
   const Icon = map[label] || LayoutDashboard;
   return <Icon size={18}/>;
 }
@@ -262,6 +262,7 @@ function Dashboard({ role, page, profile, setNotice }) {
   if (page === "Accounts") return <Accounts setNotice={setNotice}/>;
   if (page === "Enter Marks") return <EnterMarks profile={profile} setNotice={setNotice}/>;
   if (page === "Examinations") return <Examinations setNotice={setNotice}/>;
+  if (page === "Student Results" && role === "admin") return <AdminStudentResults setNotice={setNotice}/>;
   if (page === "Finance" || page === "Payments" || page === "Payment Records" || page === "Student Debts") return <Finance page={page} setNotice={setNotice} profile={profile} role={role}/>;
   if (page === "Reports" && role === "financial") return <FinancialReports setNotice={setNotice}/>;
   if (page === "My Results") return <Results rows={rows} loading={loading} publishedStage={publishedStage}/>;
@@ -282,7 +283,7 @@ function Overview({role,stats,profile,loading,setNotice}) {
   return <><div className="welcome"><div><div className="eyebrow dark">YOUR WORKSPACE</div><h2>Welcome back, {profile.full_name?.split(" ")[0]}.</h2><p>Here is your {ROLES[role].toLowerCase()} workspace for {SCHOOL.toLowerCase()}.</p></div><div className="date-chip"><CalendarDays size={16}/>{new Date().toLocaleDateString()}</div></div>
     <div className="stat-grid">{cards.map(([label,value,Icon])=><div className="stat-card" key={label}><div className="stat-top"><span>{label}</span><Icon size={19}/></div><strong>{loading?"…":value}</strong><small>Current school records</small></div>)}</div>
     <div className="section-heading"><div><h3>Quick access</h3><p>Choose a section from the menu to continue.</p></div></div>
-    <div className="quick-grid">{(role==="admin"?["Accounts","Students","Examinations","Promotion","Reports"]:role==="student_affairs"?["Register Student","Student Records","Attendance"]:role==="financial"?["Payments","Payment Records","Student Debts","Reports"]:role==="teacher"?["My Classes","Enter Marks","Timetable"]:["My Results","My Attendance","My Timetable","Announcements"]).map(x=><div className="quick-card" key={x}><div className="quick-icon">{navIcon(x)}</div><b>{x}</b><span>Open section <ChevronRight size={14}/></span></div>)}</div>
+    <div className="quick-grid">{(role==="admin"?["Accounts","Students","Examinations","Student Results","Promotion"]:role==="student_affairs"?["Register Student","Student Records","Attendance"]:role==="financial"?["Payments","Payment Records","Student Debts","Reports"]:role==="teacher"?["My Classes","Enter Marks","Timetable"]:["My Results","My Attendance","My Timetable","Announcements"]).map(x=><div className="quick-card" key={x}><div className="quick-icon">{navIcon(x)}</div><b>{x}</b><span>Open section <ChevronRight size={14}/></span></div>)}</div>
   </>;
 }
 
@@ -686,6 +687,76 @@ function FinancialReports({setNotice}){
  const list=rows.filter(r=>r.students?.class_name===className&&(!monthId||r.fee_months?.id===monthId)&&(!studentId||r.student_id===studentId)&&!r.is_free).map(r=>{const paid=(r.payments||[]).reduce((n,p)=>n+Number(p.amount||0),0);return {...r,paid,balance:Math.max(0,Number(r.fee_amount)-paid)};}).filter(r=>r.balance>0);
  const print=()=>window.print();
  return <div className="panel"><div className="panel-title"><div><h2>Monthly Fee Reports</h2><p className="muted">Liiska ardayda lagu leeyahay iyo bilaha aan si buuxda loo bixin.</p></div><FileText/></div><div className="form-grid"><Field label="Class"><select value={className} onChange={e=>setClassName(e.target.value)}>{["F1","F2","F3","F4"].map(c=><option key={c}>{c}</option>)}</select></Field><Field label="Month"><select value={monthId} onChange={e=>setMonthId(e.target.value)}><option value="">All months</option>{months.map(m=><option key={m.id} value={m.id}>{m.month_label}</option>)}</select></Field><Field label="Student"><select value={studentId} onChange={e=>setStudentId(e.target.value)}><option value="">All debtors</option>{students.filter(s=>s.class_name===className).map(s=><option key={s.id} value={s.id}>{s.profiles?.login_id} — {s.profiles?.full_name}</option>)}</select></Field><div className="form-actions"><button className="primary-btn" onClick={print}>Print report</button></div></div><div id="print-area"><h3>{studentId?"Individual Student Fee Report":"Students with Outstanding School Fees"}</h3><div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Student</th><th>Month</th><th>Due</th><th>Paid</th><th>Balance</th></tr></thead><tbody>{list.map(r=><tr key={r.id}><td>{r.students?.profiles?.login_id}</td><td>{r.students?.profiles?.full_name}</td><td>{r.fee_months?.month_label}</td><td>${money(r.fee_amount)}</td><td>${money(r.paid)}</td><td>${money(r.balance)}</td></tr>)}</tbody></table></div><p><b>Total outstanding: ${money(list.reduce((n,r)=>n+r.balance,0))}</b></p></div></div>;
+}
+
+function AdminStudentResults({setNotice}) {
+  const subjects = ["English", "Somali", "Arabic", "Islamic", "History", "Geography", "Chemistry", "Biology", "Physics", "Mathematics", "ICT"];
+  const stageNames = {first_monthly:"First Monthly",midterm_exam:"Midterm",second_monthly:"Second Monthly",final_exam:"Final Exam"};
+  const [className,setClassName] = useState("F1");
+  const [stage,setStage] = useState("first_monthly");
+  const [year,setYear] = useState(null);
+  const [students,setStudents] = useState([]);
+  const [publications,setPublications] = useState([]);
+  const [marks,setMarks] = useState([]);
+  const [loading,setLoading] = useState(true);
+  const [error,setError] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      setLoading(true); setError("");
+      try {
+        const activeYear = await getActiveAcademicYear();
+        const [{data: studentRows,error: studentError},{data: pubRows,error: pubError}] = await Promise.all([
+          supabase.from("students").select("id,class_name,profiles:profile_id(full_name,login_id)").eq("class_name",className).order("created_at",{ascending:true}),
+          supabase.from("exam_publications").select("class_name,exam_stage,published,created_at").eq("academic_year_id",activeYear.id).eq("class_name",className).eq("published",true)
+        ]);
+        if (studentError) throw studentError;
+        if (pubError) throw pubError;
+        if (!alive) return;
+        setYear(activeYear); setStudents(studentRows||[]); setPublications(pubRows||[]);
+        const stageOrder={first_monthly:1,midterm_exam:2,second_monthly:3,final_exam:4};
+        const available=(pubRows||[]).filter(x=>stageOrder[x.exam_stage]).sort((a,b)=>stageOrder[a.exam_stage]-stageOrder[b.exam_stage]);
+        const selected=available.some(x=>x.exam_stage===stage) ? stage : (available.at(-1)?.exam_stage || "first_monthly");
+        setStage(selected);
+        if (alive) setMarks([]);
+      } catch(e) { if(alive){setError(e.message||"Natiijooyinka lama soo qaadi karin.");setStudents([]);setMarks([]);} }
+      finally { if(alive) setLoading(false); }
+    })();
+    return () => {alive=false;};
+  },[className]);
+
+  useEffect(() => {
+    let alive=true;
+    (async()=>{
+      if(!year || !students.length || !publications.some(p=>p.exam_stage===stage&&p.published)){setMarks([]);return;}
+      setLoading(true);setError("");
+      const {data,error:queryError}=await supabase.from("exam_results").select("*").eq("academic_year_id",year.id).eq("exam_stage",stage).in("student_id",students.map(s=>s.id));
+      if(!alive)return;
+      if(queryError){setError(queryError.message);setMarks([]);}else setMarks(data||[]);
+      setLoading(false);
+    })();
+    return ()=>{alive=false;};
+  },[stage,year,students]);
+
+  const stageAvailable=publications.some(p=>p.exam_stage===stage&&p.published);
+  const maxMark=stage.includes("monthly")?20:100;
+  const byStudent=new Map();
+  marks.forEach(r=>{if(!byStudent.has(r.student_id))byStudent.set(r.student_id,new Map());byStudent.get(r.student_id).set(r.subject_name,Number(r.score));});
+  return <div className="panel">
+    <div className="panel-title"><div><h2>Student Examination Results</h2><p className="muted">Dooro fasalka iyo imtixaanka si aad u aragto dhibcaha arday kasta.</p></div><GraduationCap/></div>
+    <div className="form-grid">
+      <Field label="Class"><select value={className} onChange={e=>setClassName(e.target.value)}>{["F1","F2","F3","F4"].map(c=><option key={c}>{c}</option>)}</select></Field>
+      <Field label="Exam stage"><select value={stage} onChange={e=>setStage(e.target.value)}>{Object.entries(stageNames).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></Field>
+    </div>
+    <p className="muted">Academic Year: {academicYearLabel(year)} • Ardayda: {students.length}</p>
+    {loading?<p className="empty">Loading results...</p>:error?<div className="hint">{error}</div>:!students.length?<div className="hint">Fasalkan arday lagama helin.</div>:!stageAvailable?<div className="hint"><h3>Imtixaankan weli lama soo deyn</h3><p>Marka Admin-ku daabaco {stageNames[stage]}, natiijooyinka ardayda fasalkan halkan ayay ka muuqan doonaan.</p></div>:<div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Student Name</th>{subjects.map(sub=><th key={sub}>{sub}</th>)}<th>Average</th></tr></thead><tbody>{students.map(student=>{
+      const subjectMarks=byStudent.get(student.id)||new Map();
+      const values=subjects.map(sub=>subjectMarks.get(sub)).filter(v=>v!==undefined&&Number.isFinite(v));
+      const avg=values.length===11?values.reduce((a,b)=>a+b,0)/11:null;
+      return <tr key={student.id}><td>{student.profiles?.login_id||"—"}</td><td>{student.profiles?.full_name||"—"}</td>{subjects.map(sub=>{const value=subjectMarks.get(sub);return <td key={sub}>{value===undefined?"—":`${value}/${maxMark}`}</td>;})}<td><b>{avg===null?"—":`${avg.toFixed(2)}/${maxMark}`}</b><small style={{display:"block"}}>{values.length===11?"11/11 subjects":"Pending • "+values.length+"/11 subjects"}</small></td></tr>;
+    })}</tbody></table></div>}
+  </div>;
 }
 
 function Results({rows,loading,publishedStage}) {
