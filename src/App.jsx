@@ -194,6 +194,7 @@ function Login({ onLogin, busy, notice }) {
 function Dashboard({ role, page, profile, setNotice }) {
   const [stats, setStats] = useState({students:0,teachers:0,classes:4,payments:0,attendance:0});
   const [rows, setRows] = useState([]);
+  const [publishedStage, setPublishedStage] = useState(null);
   const [loading, setLoading] = useState(false);
   const [refresh, setRefresh] = useState(0);
 
@@ -217,21 +218,39 @@ function Dashboard({ role, page, profile, setNotice }) {
         setStats(s=>({...s,payments:(data||[]).reduce((a,x)=>a+Number(x.amount||0),0)}));
       }
       if (role === "student" && page === "My Results") {
+        setRows([]);
+        setPublishedStage(null);
         const [studentResult, year] = await Promise.all([
-          supabase.from("students").select("id").eq("profile_id",profile.id).single(),
+          supabase.from("students").select("id,class_name").eq("profile_id",profile.id).single(),
           getActiveAcademicYear()
         ]);
         if (studentResult.error) throw studentResult.error;
         if (studentResult.data) {
-          const {data,error} = await supabase.from("exam_results").select("*")
-            .eq("student_id",studentResult.data.id)
+          const { data: publications, error: publicationError } = await supabase
+            .from("exam_publications").select("class_name,exam_stage,published,created_at")
             .eq("academic_year_id",year.id)
-            .order("created_at",{ascending:false});
-          if (error) throw error;
-          setRows(data||[]);
+            .eq("class_name",studentResult.data.class_name)
+            .eq("published",true);
+          if (publicationError) throw publicationError;
+          const stageOrder = { first_monthly:1, midterm_exam:2, second_monthly:3, final_exam:4 };
+          const latest = (publications || [])
+            .filter(p => stageOrder[p.exam_stage])
+            .sort((a,b) => stageOrder[b.exam_stage] - stageOrder[a.exam_stage])[0] || null;
+          setPublishedStage(latest);
+          if (latest) {
+            const {data,error} = await supabase.from("exam_results").select("*")
+              .eq("student_id",studentResult.data.id)
+              .eq("academic_year_id",year.id)
+              .eq("exam_stage",latest.exam_stage)
+              .order("created_at",{ascending:false});
+            if (error) throw error;
+            setRows(data||[]);
+          }
         }
       }
-    } catch {}
+    } catch (error) {
+      if (role === "student" && page === "My Results") setNotice(error.message || "Natiijooyinka lama soo qaadi karin.");
+    }
     setLoading(false);
   }
 
@@ -245,7 +264,7 @@ function Dashboard({ role, page, profile, setNotice }) {
   if (page === "Examinations") return <Examinations setNotice={setNotice}/>;
   if (page === "Finance" || page === "Payments" || page === "Payment Records" || page === "Student Debts") return <Finance page={page} setNotice={setNotice} profile={profile} role={role}/>;
   if (page === "Reports" && role === "financial") return <FinancialReports setNotice={setNotice}/>;
-  if (page === "My Results") return <Results rows={rows} loading={loading}/>;
+  if (page === "My Results") return <Results rows={rows} loading={loading} publishedStage={publishedStage}/>;
   if (page === "Classes & Subjects") return <Classes/>;
   if (page === "Reports" || page === "Audit Logs") return <Reports page={page}/>;
   if (page.includes("Timetable")) return <Placeholder title="Timetable" desc="Jadwalka casharrada waxaa halkan ka maamuli doona maamulka dugsiga."/>;
@@ -669,74 +688,50 @@ function FinancialReports({setNotice}){
  return <div className="panel"><div className="panel-title"><div><h2>Monthly Fee Reports</h2><p className="muted">Liiska ardayda lagu leeyahay iyo bilaha aan si buuxda loo bixin.</p></div><FileText/></div><div className="form-grid"><Field label="Class"><select value={className} onChange={e=>setClassName(e.target.value)}>{["F1","F2","F3","F4"].map(c=><option key={c}>{c}</option>)}</select></Field><Field label="Month"><select value={monthId} onChange={e=>setMonthId(e.target.value)}><option value="">All months</option>{months.map(m=><option key={m.id} value={m.id}>{m.month_label}</option>)}</select></Field><Field label="Student"><select value={studentId} onChange={e=>setStudentId(e.target.value)}><option value="">All debtors</option>{students.filter(s=>s.class_name===className).map(s=><option key={s.id} value={s.id}>{s.profiles?.login_id} — {s.profiles?.full_name}</option>)}</select></Field><div className="form-actions"><button className="primary-btn" onClick={print}>Print report</button></div></div><div id="print-area"><h3>{studentId?"Individual Student Fee Report":"Students with Outstanding School Fees"}</h3><div className="table-wrap"><table><thead><tr><th>Student ID</th><th>Student</th><th>Month</th><th>Due</th><th>Paid</th><th>Balance</th></tr></thead><tbody>{list.map(r=><tr key={r.id}><td>{r.students?.profiles?.login_id}</td><td>{r.students?.profiles?.full_name}</td><td>{r.fee_months?.month_label}</td><td>${money(r.fee_amount)}</td><td>${money(r.paid)}</td><td>${money(r.balance)}</td></tr>)}</tbody></table></div><p><b>Total outstanding: ${money(list.reduce((n,r)=>n+r.balance,0))}</b></p></div></div>;
 }
 
-function Results({rows,loading}) {
+function Results({rows,loading,publishedStage}) {
   const subjects = [
     "English", "Somali", "Arabic", "Islamic", "History", "Geography",
     "Chemistry", "Biology", "Physics", "Mathematics", "ICT"
   ];
-
-  // Overall average uses ONLY one final_average score per subject.
-  // Earlier exam stages are kept in the history table below and never counted here.
-  const finalBySubject = new Map();
+  const stageNames = {
+    first_monthly: "First Monthly",
+    midterm_exam: "Midterm",
+    second_monthly: "Second Monthly",
+    final_exam: "Final Exam"
+  };
+  const maxMark = publishedStage?.exam_stage === "first_monthly" || publishedStage?.exam_stage === "second_monthly" ? 20 : 100;
+  const latestBySubject = new Map();
   [...rows]
-    .filter(r => r.exam_stage === "final_average" && r.subject_name && r.score !== null && r.score !== undefined)
-    .sort((a, b) => new Date(b.created_at || b.published_at || 0) - new Date(a.created_at || a.published_at || 0))
-    .forEach(r => {
-      if (!finalBySubject.has(r.subject_name)) finalBySubject.set(r.subject_name, r);
-    });
+    .filter(r => r.subject_name && r.score !== null && r.score !== undefined)
+    .sort((a,b) => new Date(b.created_at || b.published_at || 0) - new Date(a.created_at || a.published_at || 0))
+    .forEach(r => { if (!latestBySubject.has(r.subject_name)) latestBySubject.set(r.subject_name,r); });
+  const scores = subjects.map(subject => latestBySubject.get(subject)).filter(Boolean).map(r => Number(r.score));
+  const average = scores.length ? scores.reduce((sum,n)=>sum+n,0)/scores.length : null;
+  const complete = subjects.every(subject => latestBySubject.has(subject));
 
-  const completed = subjects.filter(subject => finalBySubject.has(subject));
-  const allComplete = completed.length === subjects.length;
-  const overallAverage = allComplete
-    ? subjects.reduce((sum, subject) => sum + Number(finalBySubject.get(subject).score), 0) / subjects.length
-    : null;
-
-  return (
-    <div className="stack">
-      <div className="panel">
-        <h2>My Final Results</h2>
-        <p className="muted">Each subject is assessed separately. Overall average is calculated from the 11 subject final averages only.</p>
-        {loading ? <p>Loading...</p> : <>
-          <div className="hint">Subjects completed: {completed.length} / 11</div>
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th>Subject</th><th>Final Average</th><th>Subject Result</th></tr></thead>
-              <tbody>
-                {subjects.map(subject => {
-                  const result = finalBySubject.get(subject);
-                  const score = result ? Number(result.score) : null;
-                  return (
-                    <tr key={subject}>
-                      <td>{subject}</td>
-                      <td>{score === null ? "Pending" : score.toFixed(2)}</td>
-                      <td>{score === null ? "PENDING" : score >= 50 ? "PASS" : "FAIL"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          <div className="hint">
-            <h3>Overall Result</h3>
-            {allComplete ? <>
-              <p>Overall Final Average: <strong>{overallAverage.toFixed(2)}</strong></p>
-              <strong>{overallAverage >= 50 ? "PASS" : "FAIL"}</strong>
-            </> : <>
-              <p>Overall Final Average: Pending</p>
-              <strong>PENDING</strong>
-              <p>Waxaa la xisaabinayaa marka dhammaan 11-ka maado ay yeeshaan Final Average.</p>
-            </>}
-          </div>
-          <div className="panel" style={{marginTop:16}}>
-            <h3>Published Exam Records</h3>
-            <p className="muted">Previous published stages are shown for reference; they are not included again in the overall final average.</p>
-            <DataTable rows={rows} columns={["subject_name","exam_stage","score","published_at"]}/>
-          </div>
-        </>}
-      </div>
+  return <div className="stack">
+    <div className="panel">
+      <h2>My Results</h2>
+      {loading ? <p>Loading...</p> : !publishedStage ? (
+        <div className="hint"><h3>Weli imtixaan lama soo deyn</h3><p>Natiijooyinkaaga waxay halkan ka soo muuqan doonaan marka maamulka dugsigu daabaco imtixaanka.</p></div>
+      ) : <>
+        <div className="panel-title"><div><h3>{stageNames[publishedStage.exam_stage]}</h3><p className="muted">Natiijada ugu dambaysa ee la daabacay • {publishedStage.class_name}</p></div><span className="pill">Published</span></div>
+        <div className="table-wrap"><table>
+          <thead><tr><th>Subject</th><th>Marks</th><th>Result</th></tr></thead>
+          <tbody>{subjects.map(subject => {
+            const row = latestBySubject.get(subject);
+            const score = row ? Number(row.score) : null;
+            return <tr key={subject}><td>{subject}</td><td>{score === null ? "Pending" : `${score}/${maxMark}`}</td><td>{score === null ? "PENDING" : score >= maxMark/2 ? "PASS" : "FAIL"}</td></tr>;
+          })}</tbody>
+        </table></div>
+        <div className="hint"><h3>Average</h3>
+          {complete ? <p><strong>{average.toFixed(2)}/{maxMark}</strong></p> : <><p>{average === null ? "Pending" : `${average.toFixed(2)}/${maxMark}`}</p><small>Average-ka kama dambaysta ah wuxuu sugayaa dhammaan 11-ka maado.</small></>}
+        </div>
+      </>}
     </div>
-  );
+  </div>;
 }
+
 function Classes(){return <div className="panel"><h2>Classes & Subjects</h2><div className="class-grid">{["F1","F2","F3","F4"].map(c=><div className="class-card"><b>{c}</b><span>Secondary class</span></div>)}</div><h3>School subjects</h3><div className="subject-grid">{["English","Somali","Arabic","Islamic","History","Geography","Chemistry","Biology","Physics","Mathematics","ICT"].map(s=><span className="subject-chip">{s}</span>)}</div></div>;}
 function Reports({page}) {const [logs,setLogs]=useState([]);useEffect(()=>{if(page==="Audit Logs")supabase.from("audit_logs").select("*").order("created_at",{ascending:false}).limit(100).then(({data})=>setLogs(data||[]));},[page]);return <div className="panel"><h2>{page}</h2><p className="muted">{page==="Audit Logs"?"Recent system activity.":"School-wide reporting and performance summaries."}</p>{page==="Audit Logs"?<DataTable rows={logs} columns={["actor_id","action","table_name","record_id","created_at"]}/>:<div className="hint">Reports are built from student, attendance, examination and finance records. Export tools can be enabled after the first live data entry.</div>}</div>;}
 function Announcements({role,setNotice}) {
