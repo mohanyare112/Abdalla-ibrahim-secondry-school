@@ -444,27 +444,47 @@ function StudentRecords({role}) {
 }
 
 function Attendance({role,profile,setNotice}) {
-  const [students,setStudents]=useState([]); const [date,setDate]=useState(today()); const [records,setRecords]=useState({}); const [loading,setLoading]=useState(true); const [existing,setExisting]=useState([]);
+  const [students,setStudents]=useState([]);
+  const [date,setDate]=useState(today());
+  const [className,setClassName]=useState("F1");
+  const [records,setRecords]=useState({});
+  const [loading,setLoading]=useState(true);
+  const [existing,setExisting]=useState([]);
   useEffect(()=>{(async()=>{
     if(role==="admin"){
       const {data}=await supabase.from("attendance").select("attendance_date,status,student_id").order("attendance_date",{ascending:false}).limit(100);
       setExisting(data||[]); setLoading(false); return;
     }
-    const {data}=await supabase.from("students").select("id,class_name,profiles:profile_id(id,full_name,login_id)").order("class_name");
-    setStudents(data||[]);setLoading(false);
-  })();},[role]);
+    if(role!=="student_affairs") return;
+    setLoading(true);
+    const {data,error}=await supabase.from("students").select("id,class_name,profiles:profile_id(id,full_name,login_id)").eq("class_name",className).order("class_name");
+    if(error){setNotice(error.message);setStudents([]);setRecords({});setLoading(false);return;}
+    const classStudents=data||[];
+    setStudents(classStudents);
+    const ids=classStudents.map(x=>x.id);
+    if(ids.length){
+      const {data:attendanceRows,error:attendanceError}=await supabase.from("attendance").select("student_id,status").eq("attendance_date",date).in("student_id",ids);
+      if(attendanceError) setNotice(attendanceError.message);
+      const next={}; (attendanceRows||[]).forEach(x=>{next[x.student_id]=x.status;}); setRecords(next);
+    } else setRecords({});
+    setLoading(false);
+  })();},[role,className,date]);
   async function save() {
     const rows=students.filter(s=>records[s.id]).map(s=>({student_id:s.id,attendance_date:date,status:records[s.id],recorded_by:profile.id}));
-    if(!rows.length){setNotice("Dooro attendance-ka ardayda marka hore.");return;}
+    if(!rows.length){setNotice("Fasalkan wax xaad ah lama dooran.");return;}
     const {error}=await supabase.from("attendance").upsert(rows,{onConflict:"student_id,attendance_date"});
-    setNotice(error?error.message:"Attendance waa la kaydiyey.");
+    setNotice(error?error.message:`Xaadinta fasalka ${className} waa la kaydiyey.`);
   }
   if(role==="student") return <MyAttendance profile={profile}/>;
-  if(role==="admin") return <div className="panel"><div className="panel-title"><div><h2>Attendance Overview</h2><p>Admin can view attendance reports. Only Student Affairs records attendance.</p></div><CalendarDays/></div><DataTable rows={existing} columns={["attendance_date","student_id","status"]}/></div>;
-  return <div className="panel"><div className="panel-title"><div><h2>Student Attendance</h2><p>Student Affairs only — teachers cannot take attendance.</p></div><CalendarDays/></div>
-    <Field label="Attendance date"><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></Field>
-    {loading?<p className="empty">Loading students...</p>:<div className="table-wrap"><table><thead><tr><th>Student</th><th>ID</th><th>Class</th><th>Attendance</th></tr></thead><tbody>{students.map(s=><tr key={s.id}><td>{s.profiles?.full_name}</td><td>{s.profiles?.login_id}</td><td>{s.class_name}</td><td><select value={records[s.id]||""} onChange={e=>setRecords({...records,[s.id]:e.target.value})}><option value="">Choose</option><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option><option value="excused">Excused</option></select></td></tr>)}</tbody></table></div>}
-    <button className="primary-btn" onClick={save}>Save attendance <CheckCircle2 size={17}/></button>
+  if(role==="admin") return <div className="panel"><div className="panel-title"><div><h2>Attendance Overview</h2><p>Admin can view attendance records. Only Student Affairs records attendance.</p></div><CalendarDays/></div><DataTable rows={existing} columns={["attendance_date","student_id","status"]}/></div>;
+  return <div className="panel"><div className="panel-title"><div><h2>Student Attendance</h2><p>Fasal kasta gooni ayaa loo xaadirinayaa. Dooro fasalka iyo taariikhda.</p></div><CalendarDays/></div>
+    <div className="form-grid">
+      <Field label="Select class"><select value={className} onChange={e=>setClassName(e.target.value)}>{["F1","F2","F3","F4"].map(c=><option key={c} value={c}>{c}</option>)}</select></Field>
+      <Field label="Attendance date"><input type="date" value={date} onChange={e=>setDate(e.target.value)}/></Field>
+    </div>
+    <div className="hint">Fasalka hadda la doortay: <b>{className}</b> — {students.length} arday.</div>
+    {loading?<p className="empty">Loading students...</p>:students.length===0?<p className="empty">Fasalkan arday kama diiwaangashana.</p>:<div className="table-wrap"><table><thead><tr><th>Student</th><th>ID</th><th>Class</th><th>Attendance</th></tr></thead><tbody>{students.map(s=><tr key={s.id}><td>{s.profiles?.full_name}</td><td>{s.profiles?.login_id}</td><td>{s.class_name}</td><td><select value={records[s.id]||""} onChange={e=>setRecords(prev=>({...prev,[s.id]:e.target.value}))}><option value="">Choose</option><option value="present">Present</option><option value="absent">Absent</option><option value="late">Late</option><option value="excused">Excused</option></select></td></tr>)}</tbody></table></div>}
+    <button className="primary-btn" onClick={save} disabled={loading||students.length===0}>Save {className} attendance <CheckCircle2 size={17}/></button>
   </div>;
 }
 function MyAttendance({profile}) {
