@@ -19,7 +19,7 @@ const NAV = {
   student: ["My Overview", "My Results", "My Attendance", "My Timetable", "Announcements"],
   student_affairs: ["Overview", "Register Student", "Student Records", "Attendance", "Announcements"],
   financial: ["Overview", "Payments", "Payment Records", "Student Debts", "Reports"],
-  teacher: ["Overview", "My Classes", "Enter Marks", "My Results", "Timetable"]
+  teacher: ["Overview", "My Classes", "Enter Marks", "Timetable"]
 };
 
 const money = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
@@ -263,7 +263,7 @@ function Overview({role,stats,profile,loading,setNotice}) {
   return <><div className="welcome"><div><div className="eyebrow dark">YOUR WORKSPACE</div><h2>Welcome back, {profile.full_name?.split(" ")[0]}.</h2><p>Here is your {ROLES[role].toLowerCase()} workspace for {SCHOOL.toLowerCase()}.</p></div><div className="date-chip"><CalendarDays size={16}/>{new Date().toLocaleDateString()}</div></div>
     <div className="stat-grid">{cards.map(([label,value,Icon])=><div className="stat-card" key={label}><div className="stat-top"><span>{label}</span><Icon size={19}/></div><strong>{loading?"…":value}</strong><small>Current school records</small></div>)}</div>
     <div className="section-heading"><div><h3>Quick access</h3><p>Choose a section from the menu to continue.</p></div></div>
-    <div className="quick-grid">{(role==="admin"?["Accounts","Students","Examinations","Promotion","Reports"]:role==="student_affairs"?["Register Student","Student Records","Attendance"]:role==="financial"?["Payments","Payment Records","Student Debts","Reports"]:role==="teacher"?["My Classes","Enter Marks","My Results","Timetable"]:["My Results","My Attendance","My Timetable","Announcements"]).map(x=><div className="quick-card" key={x}><div className="quick-icon">{navIcon(x)}</div><b>{x}</b><span>Open section <ChevronRight size={14}/></span></div>)}</div>
+    <div className="quick-grid">{(role==="admin"?["Accounts","Students","Examinations","Promotion","Reports"]:role==="student_affairs"?["Register Student","Student Records","Attendance"]:role==="financial"?["Payments","Payment Records","Student Debts","Reports"]:role==="teacher"?["My Classes","Enter Marks","Timetable"]:["My Results","My Attendance","My Timetable","Announcements"]).map(x=><div className="quick-card" key={x}><div className="quick-icon">{navIcon(x)}</div><b>{x}</b><span>Open section <ChevronRight size={14}/></span></div>)}</div>
   </>;
 }
 
