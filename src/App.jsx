@@ -15,15 +15,28 @@ const ROLES = {
   teacher: "Teacher"
 };
 const NAV = {
-  admin: ["Overview", "Accounts", "Students", "Classes & Subjects", "Examinations", "Attendance", "Finance", "Reports", "Announcements", "Audit Logs"],
+  admin: ["Overview", "Accounts", "Students", "Classes & Subjects", "Examinations", "Attendance", "Finance", "Promotion", "Reports", "Announcements", "Audit Logs"],
   student: ["My Overview", "My Results", "My Attendance", "My Timetable", "Announcements"],
-  student_affairs: ["Overview", "Register Student", "Student Records", "Attendance", "Promotion", "Announcements"],
+  student_affairs: ["Overview", "Register Student", "Student Records", "Attendance", "Announcements"],
   financial: ["Overview", "Record Payment", "Payments", "Expenses", "Student Debts", "Reports"],
   teacher: ["Overview", "My Classes", "Enter Marks", "My Results", "Timetable"]
 };
 
 const money = (n) => Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const today = () => new Date().toISOString().slice(0, 10);
+
+async function getActiveAcademicYear() {
+  const { data, error } = await supabase
+    .from("academic_years")
+    .select("id,year,end_year,year_label,active")
+    .eq("active", true)
+    .maybeSingle();
+  if (error) throw error;
+  if (!data) throw new Error("Ma jiro Academic Year active ah. Admin ha hubiyo Academic Year Management.");
+  return data;
+}
+
+const academicYearLabel = (year) => year?.year_label || (year?.year && year?.end_year ? `${year.year}/${year.end_year}` : "Academic Year unavailable");
 
 export default function App() {
   const [session, setSession] = useState(null);
@@ -33,6 +46,7 @@ export default function App() {
   const [notice, setNotice] = useState("");
   const [profileLoading, setProfileLoading] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [activeYearLabel, setActiveYearLabel] = useState("");
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
@@ -41,8 +55,11 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!session?.user) { setProfile(null); return; }
+    if (!session?.user) { setProfile(null); setActiveYearLabel(""); return; }
     loadProfile();
+    getActiveAcademicYear()
+      .then(year => setActiveYearLabel(academicYearLabel(year)))
+      .catch(error => { console.warn("Academic year loading:", error.message); setActiveYearLabel("Academic Year unavailable"); });
   }, [session]);
 
   async function loadProfile() {
@@ -124,7 +141,7 @@ export default function App() {
         <header className="topbar">
           <button className="icon-btn mobile-menu" onClick={() => setMenuOpen(true)}><Menu/></button>
           <div><div className="crumb">{ROLES[role]} / {page}</div><h1>{page}</h1></div>
-          <div className="top-right"><span className="online-dot"/> <span>{profile.full_name}</span><div className="avatar">{(profile.full_name || "U").slice(0,1).toUpperCase()}</div></div>
+          <div className="top-right"><span className="online-dot"/> <span>{activeYearLabel || "Loading academic year..."}</span><span>{profile.full_name}</span><div className="avatar">{(profile.full_name || "U").slice(0,1).toUpperCase()}</div></div>
         </header>
         {notice && <div className="notice">{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
         <div className="content">
@@ -200,9 +217,17 @@ function Dashboard({ role, page, profile, setNotice }) {
         setStats(s=>({...s,payments:(data||[]).reduce((a,x)=>a+Number(x.amount||0),0)}));
       }
       if (role === "student" && page === "My Results") {
-        const {data: student} = await supabase.from("students").select("id").eq("profile_id",profile.id).single();
-        if (student) {
-          const {data} = await supabase.from("exam_results").select("*").eq("student_id",student.id).order("created_at",{ascending:false});
+        const [studentResult, year] = await Promise.all([
+          supabase.from("students").select("id").eq("profile_id",profile.id).single(),
+          getActiveAcademicYear()
+        ]);
+        if (studentResult.error) throw studentResult.error;
+        if (studentResult.data) {
+          const {data,error} = await supabase.from("exam_results").select("*")
+            .eq("student_id",studentResult.data.id)
+            .eq("academic_year_id",year.id)
+            .order("created_at",{ascending:false});
+          if (error) throw error;
           setRows(data||[]);
         }
       }
@@ -237,7 +262,7 @@ function Overview({role,stats,profile,loading,setNotice}) {
   return <><div className="welcome"><div><div className="eyebrow dark">YOUR WORKSPACE</div><h2>Welcome back, {profile.full_name?.split(" ")[0]}.</h2><p>Here is your {ROLES[role].toLowerCase()} workspace for {SCHOOL.toLowerCase()}.</p></div><div className="date-chip"><CalendarDays size={16}/>{new Date().toLocaleDateString()}</div></div>
     <div className="stat-grid">{cards.map(([label,value,Icon])=><div className="stat-card" key={label}><div className="stat-top"><span>{label}</span><Icon size={19}/></div><strong>{loading?"…":value}</strong><small>Current school records</small></div>)}</div>
     <div className="section-heading"><div><h3>Quick access</h3><p>Choose a section from the menu to continue.</p></div></div>
-    <div className="quick-grid">{(role==="admin"?["Accounts","Students","Examinations","Reports"]:role==="student_affairs"?["Register Student","Student Records","Attendance","Promotion"]:role==="financial"?["Record Payment","Payments","Expenses","Student Debts"]:role==="teacher"?["My Classes","Enter Marks","My Results","Timetable"]:["My Results","My Attendance","My Timetable","Announcements"]).map(x=><div className="quick-card" key={x}><div className="quick-icon">{navIcon(x)}</div><b>{x}</b><span>Open section <ChevronRight size={14}/></span></div>)}</div>
+    <div className="quick-grid">{(role==="admin"?["Accounts","Students","Examinations","Promotion","Reports"]:role==="student_affairs"?["Register Student","Student Records","Attendance"]:role==="financial"?["Record Payment","Payments","Expenses","Student Debts"]:role==="teacher"?["My Classes","Enter Marks","My Results","Timetable"]:["My Results","My Attendance","My Timetable","Announcements"]).map(x=><div className="quick-card" key={x}><div className="quick-icon">{navIcon(x)}</div><b>{x}</b><span>Open section <ChevronRight size={14}/></span></div>)}</div>
   </>;
 }
 
@@ -337,20 +362,53 @@ function MyAttendance({profile}) {
 }
 
 function Promotion({setNotice}) {
-  const [year,setYear]=useState(String(new Date().getFullYear()+1)); const [busy,setBusy]=useState(false); const [preview,setPreview]=useState(null);
+  const [activeYear, setActiveYear] = useState(null);
+  const [targetYear, setTargetYear] = useState("");
+  const [busy,setBusy]=useState(false);
+  const [preview,setPreview]=useState(null);
+  const [loading,setLoading]=useState(true);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const year = await getActiveAcademicYear();
+        setActiveYear(year);
+        setTargetYear(String(Number(year.year) + 1));
+      } catch (error) {
+        setNotice(error.message);
+      } finally { setLoading(false); }
+    })();
+  }, []);
+
   async function run(dryRun=true) {
+    if (!activeYear || !targetYear || Number(targetYear) !== Number(activeYear.year) + 1) {
+      setNotice("Sanadka cusub waa inuu ka dambeeyaa sanad-dugsiyeedka hadda active-ka ah.");
+      return;
+    }
     setBusy(true);
-    const {data,error}=await supabase.rpc("promote_students",{target_academic_year:Number(year),dry_run:dryRun});
+    const {data,error}=await supabase.rpc("promote_students",{
+      target_academic_year:Number(targetYear),
+      dry_run:dryRun
+    });
     setBusy(false);
     if(error){setNotice(error.message);return;}
     setPreview(data);
-    if(!dryRun)setNotice("Promotion-ka sanad-dugsiyeedka waa la dhammeystiray.");
+    if(!dryRun){
+      setNotice("Promotion waa la dhammeystiray. Academic Year-ka cusub hadda waa active.");
+      try { const next = await getActiveAcademicYear(); setActiveYear(next); setTargetYear(String(Number(next.year)+1)); }
+      catch (e) { setNotice(e.message); }
+    }
   }
+
+  const targetLabel = targetYear ? `${targetYear}/${Number(targetYear)+1}` : "—";
   return <div className="panel form-panel"><div className="panel-title"><div><h2>Academic Year Promotion</h2><p>PASS students advance; FAIL students repeat their class.</p></div><RefreshCw/></div>
-    <Field label="New academic year"><input type="number" value={year} onChange={e=>setYear(e.target.value)}/></Field>
-    <div className="hint">F1 → F2 → F3 → F4. F4 PASS → Graduated. FAIL → remains in current class. Passing mark: 50.</div>
-    <div className="button-row"><button className="secondary-btn" disabled={busy} onClick={()=>run(true)}>Preview promotion</button><button className="primary-btn" disabled={busy} onClick={()=>{if(confirm("Ma hubtaa inaad fulinayso promotion-ka?"))run(false);}}>Apply promotion</button></div>
-    {preview&&<pre className="result-pre">{JSON.stringify(preview,null,2)}</pre>}
+    {loading ? <p className="empty">Loading academic year...</p> : !activeYear ? <div className="hint">Ma jiro sanad-dugsiyeed active ah. Fadlan Admin ha abuuro Academic Year.</div> : <>
+      <div className="hint">Current Academic Year: <strong>{academicYearLabel(activeYear)}</strong></div>
+      <Field label="Next academic year"><input value={targetLabel} readOnly /></Field>
+      <div className="hint">F1 → F2 → F3 → F4. F4 PASS → Graduated. FAIL → remains in current class. Passing mark: 50. Dallacsiin waxay dhacaysaa oo keliya marka ardaygu haysto 11-ka maado Final Average.</div>
+      <div className="button-row"><button className="secondary-btn" disabled={busy} onClick={()=>run(true)}>Preview promotion</button><button className="primary-btn" disabled={busy} onClick={()=>{if(confirm(`Ma hubtaa inaad dhammeystirayso ${academicYearLabel(activeYear)} una gudbayso ${targetLabel}?`))run(false);}}>Apply promotion</button></div>
+      {preview&&<pre className="result-pre">{JSON.stringify(preview,null,2)}</pre>}
+    </>}
   </div>;
 }
 
@@ -408,23 +466,32 @@ function Accounts({setNotice}) {
 }
 function EnterMarks({profile,setNotice}) {
   const [assignments,setAssignments]=useState([]); const [students,setStudents]=useState([]);
+  const [activeYear,setActiveYear]=useState(null);
   const [form,setForm]=useState({class_name:"F1",subject_name:"",exam_stage:"first_monthly"});
   const [marks,setMarks]=useState({}); const [busy,setBusy]=useState(false);
-  useEffect(()=>{(async()=>{const {data}=await supabase.from("teacher_assignments").select("*").eq("teacher_id",profile.id);setAssignments(data||[]);if(data?.length){setForm(f=>({...f,class_name:data[0].class_name,subject_name:data[0].subject_name}));}})();},[profile.id]);
+  useEffect(()=>{(async()=>{
+    try { setActiveYear(await getActiveAcademicYear()); }
+    catch(error) { setNotice(error.message); }
+    const {data,error}=await supabase.from("teacher_assignments").select("*").eq("teacher_id",profile.id);
+    if(error) setNotice(error.message);
+    setAssignments(data||[]);
+    if(data?.length){setForm(f=>({...f,class_name:data[0].class_name,subject_name:data[0].subject_name}));}
+  })();},[profile.id]);
   useEffect(()=>{(async()=>{if(!form.class_name)return;const {data}=await supabase.from("students").select("id,class_name,profiles:profile_id(full_name,login_id)").eq("class_name",form.class_name);setStudents(data||[]);setMarks({});})();},[form.class_name]);
   const availableClasses=[...new Set(assignments.map(a=>a.class_name))];
   const availableSubjects=assignments.filter(a=>a.class_name===form.class_name).map(a=>a.subject_name);
   async function save(){
     setBusy(true);
     const max=form.exam_stage.includes("monthly")?20:80;
-    const rows=students.filter(s=>marks[s.id]!==undefined&&marks[s.id]!=="").map(s=>({student_id:s.id,teacher_id:profile.id,class_name:form.class_name,subject_name:form.subject_name,exam_stage:form.exam_stage,score:Number(marks[s.id])}));
+    if(!activeYear){setNotice("Academic Year active ah lama helin.");setBusy(false);return;}
+    const rows=students.filter(s=>marks[s.id]!==undefined&&marks[s.id]!=="").map(s=>({student_id:s.id,teacher_id:profile.id,class_name:form.class_name,subject_name:form.subject_name,exam_stage:form.exam_stage,score:Number(marks[s.id]),academic_year_id:activeYear.id}));
     if(!rows.length){setNotice("Geli marks ugu yaraan hal arday.");setBusy(false);return;}
     if(rows.some(r=>r.score<0||r.score>max)){setNotice(`Marks waa inay u dhexeeyaan 0 iyo ${max}.`);setBusy(false);return;}
-    const {error}=await supabase.from("mark_entries").upsert(rows,{onConflict:"student_id,subject_name,exam_stage"});
+    const {error}=await supabase.from("mark_entries").upsert(rows,{onConflict:"student_id,subject_name,exam_stage,academic_year_id"});
     setBusy(false);setNotice(error?error.message:"Marks waa la kaydiyey.");
   }
   const max=form.exam_stage.includes("monthly")?20:80;
-  return <div className="panel"><div className="panel-title"><div><h2>Enter Examination Marks</h2><p>Only classes and subjects assigned to your teacher account are available.</p></div><ClipboardList/></div>
+  return <div className="panel"><div className="panel-title"><div><h2>Enter Examination Marks</h2><p>Only classes and subjects assigned to your teacher account are available. Academic Year: {academicYearLabel(activeYear)}</p></div><ClipboardList/></div>
     {!assignments.length?<div className="hint">Weli laguma darin teacher assignment. La xiriir Admin si laguugu xilsaaro fasal iyo maado.</div>:<>
     <div className="toolbar"><Field label="Class"><select value={form.class_name} onChange={e=>setForm({...form,class_name:e.target.value,subject_name:""})}>{availableClasses.map(x=><option key={x}>{x}</option>)}</select></Field><Field label="Subject"><select value={form.subject_name} onChange={e=>setForm({...form,subject_name:e.target.value})}>{availableSubjects.map(x=><option key={x}>{x}</option>)}</select></Field><Field label="Exam stage"><select value={form.exam_stage} onChange={e=>setForm({...form,exam_stage:e.target.value})}><option value="first_monthly">First Monthly (20)</option><option value="midterm_exam">Midterm Exam (80)</option><option value="second_monthly">Second Monthly (20)</option><option value="final_exam">Final Exam (80)</option></select></Field></div>
     <div className="table-wrap"><table><thead><tr><th>Student</th><th>ID</th><th>Marks / {max}</th></tr></thead><tbody>{students.map(s=><tr key={s.id}><td>{s.profiles?.full_name}</td><td>{s.profiles?.login_id}</td><td><input className="score-input" type="number" min="0" max={max} value={marks[s.id]??""} onChange={e=>setMarks({...marks,[s.id]:e.target.value})}/></td></tr>)}</tbody></table></div>
@@ -433,10 +500,24 @@ function EnterMarks({profile,setNotice}) {
 }
 function Examinations({setNotice}) {
   const [rows,setRows]=useState([]);
-  async function load(){const {data}=await supabase.from("exam_publications").select("*").order("created_at",{ascending:false});setRows(data||[]);}
+  const [activeYear,setActiveYear]=useState(null);
+  async function load(){
+    try {
+      const year = await getActiveAcademicYear();
+      setActiveYear(year);
+      const {data,error}=await supabase.from("exam_publications").select("*")
+        .eq("academic_year_id",year.id).order("created_at",{ascending:false});
+      if(error) throw error;
+      setRows(data||[]);
+    } catch(error) { setNotice(error.message); }
+  }
   useEffect(()=>{load();},[]);
-  async function publish(class_name,stage){const {error}=await supabase.rpc("publish_exam_stage",{p_class_name:class_name,p_stage:stage});setNotice(error?error.message:`${stage} results published for ${class_name}.`);load();}
-  return <div className="panel"><div className="panel-title"><div><h2>Examination Publishing</h2><p>Admin publishes each stage after checking marks.</p></div><ClipboardList/></div><div className="publish-grid">{["F1","F2","F3","F4"].map(c=><div className="publish-card" key={c}><h3>{c}</h3>{[["first_monthly","First Monthly"],["midterm_exam","Midterm"],["second_monthly","Second Monthly"],["final_exam","Final"]].map(([v,l])=><button className="secondary-btn small" onClick={()=>publish(c,v)}>{l} <ChevronRight size={14}/></button>)}</div>)}</div><DataTable rows={rows} columns={["class_name","exam_stage","published","created_at"]}/></div>;
+  async function publish(class_name,stage){
+    const {error}=await supabase.rpc("publish_exam_stage",{p_class_name:class_name,p_stage:stage});
+    setNotice(error?error.message:`${stage} results published for ${class_name} (${academicYearLabel(activeYear)}).`);
+    if(!error) load();
+  }
+  return <div className="panel"><div className="panel-title"><div><h2>Examination Publishing</h2><p>Academic Year: {academicYearLabel(activeYear)}. Admin publishes each stage after checking marks.</p></div><ClipboardList/></div><div className="publish-grid">{["F1","F2","F3","F4"].map(c=><div className="publish-card" key={c}><h3>{c}</h3>{[["first_monthly","First Monthly"],["midterm_exam","Midterm"],["second_monthly","Second Monthly"],["final_exam","Final"]].map(([v,l])=><button key={v} className="secondary-btn small" disabled={!activeYear} onClick={()=>publish(c,v)}>{l} <ChevronRight size={14}/></button>)}</div>)}</div><DataTable rows={rows} columns={["class_name","exam_stage","published","created_at"]}/></div>;
 }
 
 function Finance({page,setNotice,profile}) {
