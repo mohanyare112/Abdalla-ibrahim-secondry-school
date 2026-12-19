@@ -686,6 +686,13 @@ function EnterMarks({profile,setNotice}) {
     const rows=students.filter(s=>marks[s.id]!==undefined&&marks[s.id]!=="").map(s=>({student_id:s.id,teacher_id:profile.id,class_name:form.class_name,subject_name:form.subject_name,exam_stage:form.exam_stage,score:Number(marks[s.id]),academic_year_id:activeYear.id}));
     if(!rows.length){setNotice("Geli marks ugu yaraan hal arday.");setBusy(false);return;}
     if(rows.some(r=>r.score<0||r.score>max)){setNotice(`Marks waa inay u dhexeeyaan 0 iyo ${max}.`);setBusy(false);return;}
+    console.log("DEBUG MARKS:", {
+  teacher_id: profile.id,
+  class_name: form.class_name,
+  subject_name: form.subject_name,
+  assignments,
+  rows
+});
     const {error}=await supabase.from("mark_entries").upsert(rows,{onConflict:"student_id,subject_name,exam_stage,academic_year_id"});
     setBusy(false);setNotice(error?error.message:"Marks waa la kaydiyey.");
   }
