@@ -695,8 +695,9 @@ function EnterMarks({profile,setNotice}) {
   assignments,
   rows
 });
-    const {error}=await supabase.from("mark_entries").upsert(rows,{onConflict:"student_id,subject_name,exam_stage,academic_year_id"});
-    setBusy(false);setNotice(error?error.message:"Marks waa la kaydiyey.");
+    setBusy(false);
+setNotice("Baaritaankii waa diyaar.");
+return;
   }
   const max=form.exam_stage.includes("monthly")?20:80;
   return <div className="panel"><div className="panel-title"><div><h2>Enter Examination Marks</h2><p>Only classes and subjects assigned to your teacher account are available. Academic Year: {academicYearLabel(activeYear)}</p></div><ClipboardList/></div>
