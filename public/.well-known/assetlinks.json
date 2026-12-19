@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "dev.workers.yaremohan45.abdalla_ibrahim_secondry_school.twa",
+        "sha256_cert_fingerprints": ["C8:8E:39:C6:1D:11:3A:B4:FF:75:2B:C9:91:B2:26:2F:7C:CD:0C:D9:69:68:70:44:BF:CB:27:DD:6E:02:16:B5"]
+      }
+    }]
