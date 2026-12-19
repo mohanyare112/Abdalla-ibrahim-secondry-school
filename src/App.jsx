@@ -74,6 +74,8 @@ export default function App() {
         .single();
       if (error) throw error;
       if (!data) throw new Error("Profile-ka user-kan lagama helin database-ka.");
+      console.log("PROFILE ID:", data.id);
+console.log("PROFILE ROLE:", data.role);
       setProfile(data);
       setPage(data.role === "admin" ? "Overview" : NAV[data.role]?.[0] || "Overview");
     } catch (error) {
