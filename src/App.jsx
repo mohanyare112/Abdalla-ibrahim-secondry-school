@@ -167,7 +167,9 @@ function Login({ onLogin, busy, notice }) {
   return <div className="login-page">
     <div className="login-art">
       <div className="art-glow"/>
-      <div className="login-brand"><div className="crest"><GraduationCap size={38}/></div><span>ABDALLA IBRAHIM<br/><b>SECONDARY SCHOOL</b></span></div>
+      <div className="login-brand"><div className="crest">
+  <img src="/school-logo.png" alt="School Logo" />
+</div><span>ABDALLA IBRAHIM<br/><b>SECONDARY SCHOOL</b></span></div>
       <div className="hero-copy"><div className="eyebrow">LEARN • LEAD • SUCCEED</div><h1>Welcome to your<br/><em>school community.</em></h1><p>A unified platform for students, teachers and school administration.</p></div>
       <div className="art-footer">AISS • SCHOOL MANAGEMENT SYSTEM</div>
     </div>
