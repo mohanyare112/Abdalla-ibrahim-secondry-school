@@ -681,23 +681,37 @@ function EnterMarks({profile,setNotice}) {
   useEffect(()=>{(async()=>{if(!form.class_name)return;const {data}=await supabase.from("students").select("id,class_name,profiles:profile_id(full_name,login_id)").eq("class_name",form.class_name);setStudents(data||[]);setMarks({});})();},[form.class_name]);
   const availableClasses=[...new Set(assignments.map(a=>a.class_name))];
   const availableSubjects=assignments.filter(a=>a.class_name===form.class_name).map(a=>a.subject_name);
-  async function save(){
-    setBusy(true);
-    const max=form.exam_stage.includes("monthly")?20:80;
-    if(!activeYear){setNotice("Academic Year active ah lama helin.");setBusy(false);return;}
-    const rows=students.filter(s=>marks[s.id]!==undefined&&marks[s.id]!=="").map(s=>({student_id:s.id,teacher_id:profile.id,class_name:form.class_name,subject_name:form.subject_name,exam_stage:form.exam_stage,score:Number(marks[s.id]),academic_year_id:activeYear.id}));
-    if(!rows.length){setNotice("Geli marks ugu yaraan hal arday.");setBusy(false);return;}
-    if(rows.some(r=>r.score<0||r.score>max)){setNotice(`Marks waa inay u dhexeeyaan 0 iyo ${max}.`);setBusy(false);return;}
-    console.log("DEBUG MARKS:", {
-  teacher_id: profile.id,
-  class_name: form.class_name,
-  subject_name: form.subject_name,
-  assignments,
-  rows
-});
-    setBusy(false);
-setNotice("Baaritaankii waa diyaar.");
-return;
+  
+async function save(){
+  setBusy(true);
+
+  const { data: userData, error: userError } =
+    await supabase.auth.getUser();
+
+  const { data: roleData, error: roleError } =
+    await supabase.rpc("current_role");
+
+  const { data: assignmentData, error: assignmentError } =
+    await supabase
+      .from("teacher_assignments")
+      .select("teacher_id, class_name, subject_name")
+      .eq("teacher_id", userData?.user?.id)
+      .eq("class_name", form.class_name)
+      .eq("subject_name", form.subject_name);
+
+  setBusy(false);
+
+  setNotice(JSON.stringify({
+    auth_user_id: userData?.user?.id,
+    profile_id: profile.id,
+    role: roleData,
+    user_error: userError?.message,
+    role_error: roleError?.message,
+    assignment: assignmentData,
+    assignment_error: assignmentError?.message
+  }));
+}
+
   }
   const max=form.exam_stage.includes("monthly")?20:80;
   return <div className="panel"><div className="panel-title"><div><h2>Enter Examination Marks</h2><p>Only classes and subjects assigned to your teacher account are available. Academic Year: {academicYearLabel(activeYear)}</p></div><ClipboardList/></div>
