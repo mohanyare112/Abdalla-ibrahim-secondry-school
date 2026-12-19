@@ -695,7 +695,34 @@ function EnterMarks({profile,setNotice}) {
   assignments,
   rows
 });
-    const {error}=await supabase.from("mark_entries").upsert(rows,{onConflict:"student_id,subject_name,exam_stage,academic_year_id"});
+    const {error}=await supabase.from("mark_entries")
+      const { data: userData, error: userError } =
+  await supabase.auth.getUser();
+
+const { data: roleData, error: roleError } =
+  await supabase.rpc("current_role");
+
+const { data: assignmentData, error: assignmentError } =
+  await supabase
+    .from("teacher_assignments")
+    .select("teacher_id, class_name, subject_name")
+    .eq("teacher_id", userData?.user?.id)
+    .eq("class_name", form.class_name)
+    .eq("subject_name", form.subject_name);
+
+setBusy(false);
+
+setNotice(JSON.stringify({
+  auth_user_id: userData?.user?.id,
+  profile_id: profile.id,
+  role: roleData,
+  user_error: userError?.message,
+  role_error: roleError?.message,
+  assignment: assignmentData,
+  assignment_error: assignmentError?.message
+}));
+
+return;.upsert(rows,{onConflict:"student_id,subject_name,exam_stage,academic_year_id"});
     setBusy(false);setNotice(error?error.message:"Marks waa la kaydiyey.");
   }
   const max=form.exam_stage.includes("monthly")?20:80;
