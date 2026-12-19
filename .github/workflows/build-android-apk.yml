@@ -27,19 +27,6 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: Check Supabase configuration
-        run: |
-          test -n "$VITE_SUPABASE_URL" || (echo "Supabase URL missing" && exit 1)
-          test -n "$VITE_SUPABASE_PUBLISHABLE_KEY" || (echo "Supabase key missing" && exit 1)
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-
-      - name: Create environment file
-        run: |
-          echo "VITE_SUPABASE_URL=${{ secrets.VITE_SUPABASE_URL }}" >> .env
-          echo "VITE_SUPABASE_PUBLISHABLE_KEY=${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}" >> .env
-
       - name: Install dependencies
         run: npm install
 
