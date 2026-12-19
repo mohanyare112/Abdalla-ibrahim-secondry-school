@@ -193,7 +193,15 @@ function Login({ onLogin, busy, notice }) {
     <div className="login-panel">
       <div className="login-card">
         <div className="small-crest">
-  <img src="/school-logo.png" alt="School Logo" />
+  <img
+    src="/school-logo.png"
+    alt="School Logo"
+    style={{
+      width: "38px",
+      height: "38px",
+      objectFit: "contain"
+    }}
+  />
 </div>
         <div className="eyebrow dark">SECURE PORTAL</div>
         <h2>Sign in to your account</h2>
