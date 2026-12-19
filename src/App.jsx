@@ -683,69 +683,37 @@ function EnterMarks({profile,setNotice}) {
   const availableSubjects=assignments.filter(a=>a.class_name===form.class_name).map(a=>a.subject_name);
   async function save(){
     setBusy(true);
-
     const max=form.exam_stage.includes("monthly")?20:80;
-
-    if(!activeYear){
-      setNotice("Academic Year active ah lama helin.");
-      setBusy(false);
-      return;
-    }
-
-    const rows=students
-      .filter(s=>marks[s.id]!==undefined&&marks[s.id]!=="")
-      .map(s=>({
-        student_id:s.id,
-        teacher_id:profile.id,
-        class_name:form.class_name,
-        subject_name:form.subject_name,
-        exam_stage:form.exam_stage,
-        score:Number(marks[s.id]),
-        academic_year_id:activeYear.id
-      }));
-
-    if(!rows.length){
-      setNotice("Geli marks ugu yaraan hal arday.");
-      setBusy(false);
-      return;
-    }
-
-    if(rows.some(r=>r.score<0||r.score>max)){
-      setNotice(`Marks waa inay u dhexeeyaan 0 iyo ${max}.`);
-      setBusy(false);
-      return;
-    }
-
-    const { data: userData } = await supabase.auth.getUser();
-    const { data: roleData } = await supabase.rpc("current_role");
-
-    const { data: assignmentData, error: assignmentError } =
-      await supabase
-        .from("teacher_assignments")
-        .select("teacher_id,class_name,subject_name")
-        .eq("teacher_id", userData?.user?.id)
-        .eq("class_name", form.class_name)
-        .eq("subject_name", form.subject_name);
-
-    setBusy(false);
-
-    setNotice(JSON.stringify({
-      auth_id: userData?.user?.id,
-      profile_id: profile.id,
-      role: roleData,
-      selected_class: form.class_name,
-      selected_subject: form.subject_name,
-      assignment: assignmentData,
-      assignment_error: assignmentError?.message,
-      rows: rows
-    }));
-
-    return;
+    if(!activeYear){setNotice("Academic Year active ah lama helin.");setBusy(false);return;}
+    const rows=students.filter(s=>marks[s.id]!==undefined&&marks[s.id]!=="").map(s=>({student_id:s.id,teacher_id:profile.id,class_name:form.class_name,subject_name:form.subject_name,exam_stage:form.exam_stage,score:Number(marks[s.id]),academic_year_id:activeYear.id}));
+    if(!rows.length){setNotice("Geli marks ugu yaraan hal arday.");setBusy(false);return;}
+    if(rows.some(r=>r.score<0||r.score>max)){setNotice(`Marks waa inay u dhexeeyaan 0 iyo ${max}.`);setBusy(false);return;}
+    console.log("DEBUG MARKS:", {
+  teacher_id: profile.id,
+  class_name: form.class_name,
+  subject_name: form.subject_name,
+  assignments,
+  rows
+});
+    const {error}=await supabase.from("mark_entries").upsert(rows,{onConflict:"student_id,subject_name,exam_stage,academic_year_id"});
+    setBusy(false);setNotice(error?error.message:"Marks waa la kaydiyey.");
   }
   const max=form.exam_stage.includes("monthly")?20:80;
   return <div className="panel"><div className="panel-title"><div><h2>Enter Examination Marks</h2><p>Only classes and subjects assigned to your teacher account are available. Academic Year: {academicYearLabel(activeYear)}</p></div><ClipboardList/></div>
     {!assignments.length?<div className="hint">Weli laguma darin teacher assignment. La xiriir Admin si laguugu xilsaaro fasal iyo maado.</div>:<>
-    <div className="toolbar"><Field label="Class"><select value={form.class_name} onChange={e=>setForm({...form,class_name:e.target.value,subject_name:""})}>{availableClasses.map(x=><option key={x}>{x}</option>)}</select></Field><Field label="Subject"><select value={form.subject_name} onChange={e=>setForm({...form,subject_name:e.target.value})}>{availableSubjects.map(x=><option key={x}>{x}</option>)}</select></Field><Field label="Exam stage"><select value={form.exam_stage} onChange={e=>setForm({...form,exam_stage:e.target.value})}><option value="first_monthly">First Monthly (20)</option><option value="midterm_exam">Midterm Exam (80)</option><option value="second_monthly">Second Monthly (20)</option><option value="final_exam">Final Exam (80)</option></select></Field></div>
+    <div className="toolbar"><Field label="Class"><select value={form.class_name} onChange={e=>setForm({...form,class_name:e.target.value,subject_name:""})}>{availableClasses.map(x=><option key={x}>{x}</option>)}</select></Field><Field label="Subject">
+  <select
+    value={form.subject_name}
+    onChange={e=>setForm(f=>({
+      ...f,
+      subject_name:e.target.value
+    }))}
+  >
+    {availableSubjects.map(x=>(
+      <option key={x} value={x}>{x}</option>
+    ))}
+  </select>
+</Field><Field label="Exam stage"><select value={form.exam_stage} onChange={e=>setForm({...form,exam_stage:e.target.value})}><option value="first_monthly">First Monthly (20)</option><option value="midterm_exam">Midterm Exam (80)</option><option value="second_monthly">Second Monthly (20)</option><option value="final_exam">Final Exam (80)</option></select></Field></div>
     <div className="table-wrap"><table><thead><tr><th>Student</th><th>ID</th><th>Marks / {max}</th></tr></thead><tbody>{students.map(s=><tr key={s.id}><td>{s.profiles?.full_name}</td><td>{s.profiles?.login_id}</td><td><input className="score-input" type="number" min="0" max={max} value={marks[s.id]??""} onChange={e=>setMarks({...marks,[s.id]:e.target.value})}/></td></tr>)}</tbody></table></div>
     <button className="primary-btn" disabled={busy} onClick={save}>{busy?"Saving...":"Save marks"}</button></>}
   </div>;
