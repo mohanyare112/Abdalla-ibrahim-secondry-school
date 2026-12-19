@@ -682,49 +682,66 @@ function EnterMarks({profile,setNotice}) {
   const availableClasses=[...new Set(assignments.map(a=>a.class_name))];
   const availableSubjects=assignments.filter(a=>a.class_name===form.class_name).map(a=>a.subject_name);
   async function save(){
-  setBusy(true);
+    setBusy(true);
 
-  const max=form.exam_stage.includes("monthly")?20:80;
+    const max=form.exam_stage.includes("monthly")?20:80;
 
-  if(!activeYear){
-    setNotice("Academic Year active ah lama helin.");
+    if(!activeYear){
+      setNotice("Academic Year active ah lama helin.");
+      setBusy(false);
+      return;
+    }
+
+    const rows=students
+      .filter(s=>marks[s.id]!==undefined&&marks[s.id]!=="")
+      .map(s=>({
+        student_id:s.id,
+        teacher_id:profile.id,
+        class_name:form.class_name,
+        subject_name:form.subject_name,
+        exam_stage:form.exam_stage,
+        score:Number(marks[s.id]),
+        academic_year_id:activeYear.id
+      }));
+
+    if(!rows.length){
+      setNotice("Geli marks ugu yaraan hal arday.");
+      setBusy(false);
+      return;
+    }
+
+    if(rows.some(r=>r.score<0||r.score>max)){
+      setNotice(`Marks waa inay u dhexeeyaan 0 iyo ${max}.`);
+      setBusy(false);
+      return;
+    }
+
+    const { data: userData } = await supabase.auth.getUser();
+    const { data: roleData } = await supabase.rpc("current_role");
+
+    const { data: assignmentData, error: assignmentError } =
+      await supabase
+        .from("teacher_assignments")
+        .select("teacher_id,class_name,subject_name")
+        .eq("teacher_id", userData?.user?.id)
+        .eq("class_name", form.class_name)
+        .eq("subject_name", form.subject_name);
+
     setBusy(false);
-    return;
-  }
 
-  const rows=students
-    .filter(s=>marks[s.id]!==undefined&&marks[s.id]!=="")
-    .map(s=>({
-      student_id:s.id,
-      teacher_id:profile.id,
-      class_name:form.class_name,
-      subject_name:form.subject_name,
-      exam_stage:form.exam_stage,
-      score:Number(marks[s.id]),
-      academic_year_id:activeYear.id
+    setNotice(JSON.stringify({
+      auth_id: userData?.user?.id,
+      profile_id: profile.id,
+      role: roleData,
+      selected_class: form.class_name,
+      selected_subject: form.subject_name,
+      assignment: assignmentData,
+      assignment_error: assignmentError?.message,
+      rows: rows
     }));
 
-  if(!rows.length){
-    setNotice("Geli marks ugu yaraan hal arday.");
-    setBusy(false);
     return;
   }
-
-  if(rows.some(r=>r.score<0||r.score>max)){
-    setNotice(`Marks waa inay u dhexeeyaan 0 iyo ${max}.`);
-    setBusy(false);
-    return;
-  }
-
-  const {error}=await supabase
-    .from("mark_entries")
-    .upsert(rows,{
-      onConflict:"student_id,subject_name,exam_stage,academic_year_id"
-    });
-
-  setBusy(false);
-  setNotice(error?error.message:"Marks waa la kaydiyey.");
-}
   const max=form.exam_stage.includes("monthly")?20:80;
   return <div className="panel"><div className="panel-title"><div><h2>Enter Examination Marks</h2><p>Only classes and subjects assigned to your teacher account are available. Academic Year: {academicYearLabel(activeYear)}</p></div><ClipboardList/></div>
     {!assignments.length?<div className="hint">Weli laguma darin teacher assignment. La xiriir Admin si laguugu xilsaaro fasal iyo maado.</div>:<>
