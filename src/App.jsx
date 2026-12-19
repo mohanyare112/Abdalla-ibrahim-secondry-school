@@ -175,7 +175,9 @@ function Login({ onLogin, busy, notice }) {
     </div>
     <div className="login-panel">
       <div className="login-card">
-        <div className="small-crest"><School size={25}/></div>
+        <div className="small-crest">
+  <img src="/school-logo.png" alt="School Logo" />
+</div>
         <div className="eyebrow dark">SECURE PORTAL</div>
         <h2>Sign in to your account</h2>
         <p className="muted">Enter the ID and password provided by your school.</p>
