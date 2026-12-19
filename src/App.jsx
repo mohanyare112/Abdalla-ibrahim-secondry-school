@@ -167,7 +167,23 @@ function Login({ onLogin, busy, notice }) {
   return <div className="login-page">
     <div className="login-art">
       <div className="art-glow"/>
-      <div className="login-brand"<div className="crest">
+      <div className="login-brand">
+  <div className="crest">
+    <img
+      src="/school-logo.png"
+      alt="School Logo"
+      style={{
+        width: "70px",
+        height: "70px",
+        objectFit: "contain"
+      }}
+    />
+  </div>
+  <span>
+    ABDALLA IBRAHIM<br />
+    <b>SECONDARY SCHOOL</b>
+  </span>
+</div>
   <img
     src="/school-logo.png"
     alt="School Logo"
