@@ -695,7 +695,7 @@ function EnterMarks({profile,setNotice}) {
   assignments,
   rows
 });
-    const {error}=await supabase.from("mark_entries")
+    const {error}=await supabase.from("mark_entries").
       const { data: userData, error: userError } =
   await supabase.auth.getUser();
 
@@ -722,7 +722,8 @@ setNotice(JSON.stringify({
   assignment_error: assignmentError?.message
 }));
 
-return;.upsert(rows,{onConflict:"student_id,subject_name,exam_stage,academic_year_id"});
+return;
+    upsert(rows,{onConflict:"student_id,subject_name,exam_stage,academic_year_id"});
     setBusy(false);setNotice(error?error.message:"Marks waa la kaydiyey.");
   }
   const max=form.exam_stage.includes("monthly")?20:80;
