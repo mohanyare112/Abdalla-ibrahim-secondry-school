@@ -167,8 +167,16 @@ function Login({ onLogin, busy, notice }) {
   return <div className="login-page">
     <div className="login-art">
       <div className="art-glow"/>
-      <div className="login-brand"><div className="crest">
-  <img src="/school-logo.png" alt="School Logo" size={38}/>
+      <div className="login-brand"<div className="crest">
+  <img
+    src="/school-logo.png"
+    alt="School Logo"
+    style={{
+      width: "70px",
+      height: "70px",
+      objectFit: "contain"
+    }}
+  />
 </div><span>ABDALLA IBRAHIM<br/><b>SECONDARY SCHOOL</b></span></div>
       <div className="hero-copy"><div className="eyebrow">LEARN • LEAD • SUCCEED</div><h1>Welcome to your<br/><em>school community.</em></h1><p>A unified platform for students, teachers and school administration.</p></div>
       <div className="art-footer">AISS • SCHOOL MANAGEMENT SYSTEM</div>
@@ -176,7 +184,7 @@ function Login({ onLogin, busy, notice }) {
     <div className="login-panel">
       <div className="login-card">
         <div className="small-crest">
-  <img src="/school-logo.png" alt="School Logo" size={25}/>
+  <img src="/school-logo.png" alt="School Logo" />
 </div>
         <div className="eyebrow dark">SECURE PORTAL</div>
         <h2>Sign in to your account</h2>
