@@ -707,7 +707,10 @@ function EnterMarks({profile,setNotice}) {
       user_error: userError?.message,
       role_error: roleError?.message,
       assignment: assignmentData,
-      assignment_error: assignmentError?.message
+      assignment_error: assignmentError?.message,
+      class_name: form.class_name,
+      subject_name: form.subject_name,
+      assignments_loaded: assignments,
     }));
   }
   const max=form.exam_stage.includes("monthly")?20:80;
