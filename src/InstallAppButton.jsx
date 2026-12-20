@@ -7,12 +7,10 @@ export default function InstallAppButton() {
 
   useEffect(() => {
     const checkInstalled = () => {
-      if (
+      setInstalled(
         window.matchMedia("(display-mode: standalone)").matches ||
-        window.navigator.standalone
-      ) {
-        setInstalled(true);
-      }
+        window.navigator.standalone === true
+      );
     };
 
     const handlePrompt = (event) => {
@@ -38,12 +36,20 @@ export default function InstallAppButton() {
 
   const installApp = async () => {
     if (!installPrompt) {
-      alert("Fur menu-ga Chrome (⋮), kadib dooro Install app ama Add to Home screen.");
+      alert(
+        "Si aad u rakibto app-ka, fur Chrome menu-ga (⋮), kadib dooro Install app."
+      );
       return;
     }
 
     await installPrompt.prompt();
-    await installPrompt.userChoice;
+
+    const result = await installPrompt.userChoice;
+
+    if (result.outcome === "accepted") {
+      setInstalled(true);
+    }
+
     setInstallPrompt(null);
   };
 
@@ -54,8 +60,8 @@ export default function InstallAppButton() {
       onClick={installApp}
       style={{
         background: "#087443",
-        color: "white",
-        padding: "12px 22px",
+        color: "#fff",
+        padding: "13px 22px",
         border: "none",
         borderRadius: "10px",
         fontWeight: "bold",
