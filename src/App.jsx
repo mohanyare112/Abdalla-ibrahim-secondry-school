@@ -5,7 +5,7 @@ import {
   ShieldCheck, Users, Wallet, X, FileText, Bell, Settings, Search
 } from "lucide-react";
 import { supabase, loginEmail } from "./supabase";
-
+import InstallAppButton from "./InstallAppButton";
 const SCHOOL = "ABDALLA IBRAHIM SECONDARY SCHOOL";
 const ROLES = {
   admin: "Admin",
