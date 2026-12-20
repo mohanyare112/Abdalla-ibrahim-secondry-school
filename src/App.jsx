@@ -147,7 +147,7 @@ console.log("PROFILE ROLE:", data.role);
         </header>
         {notice && <div className="notice">{notice}<button onClick={() => setNotice("")}><X size={15}/></button></div>}
         <div className="content">
-          <Dashboard role={role} page={page} profile={profile} setNotice={setNotice}/>
+          <Dashboard role={role} page={page} profile={profile} setPage={setPage} setNotice={setNotice}/>
         </div>
         <footer>{SCHOOL} <span>•</span> School Management System</footer>
       </main>
@@ -222,7 +222,7 @@ function Login({ onLogin, busy, notice }) {
   </div>;
 }
 
-function Dashboard({ role, page, profile, setNotice }) {
+function Dashboard({ role, page, profile, setPage, setNotice }) {
   const [stats, setStats] = useState({students:0,teachers:0,classes:4,payments:0,attendance:0});
   const [rows, setRows] = useState([]);
   const [publishedStage, setPublishedStage] = useState(null);
@@ -313,7 +313,7 @@ function Overview({role,stats,profile,loading,setNotice}) {
   return <><div className="welcome"><div><div className="eyebrow dark">YOUR WORKSPACE</div><h2>Welcome back, {profile.full_name?.split(" ")[0]}.</h2><p>Here is your {ROLES[role].toLowerCase()} workspace for {SCHOOL.toLowerCase()}.</p></div><div className="date-chip"><CalendarDays size={16}/>{new Date().toLocaleDateString()}</div></div>
     <div className="stat-grid">{cards.map(([label,value,Icon])=><div className="stat-card" key={label}><div className="stat-top"><span>{label}</span><Icon size={19}/></div><strong>{loading?"…":value}</strong><small>Current school records</small></div>)}</div>
     <div className="section-heading"><div><h3>Quick access</h3><p>Choose a section from the menu to continue.</p></div></div>
-    <div className="quick-grid">{(role==="admin"?["Accounts","Students","Examinations","Student Results","Promotion"]:role==="student_affairs"?["Register Student","Student Records","Attendance"]:role==="financial"?["Payments","Payment Records","Student Debts","Reports"]:role==="teacher"?["My Classes","Enter Marks"]:["My Results","My Attendance","Announcements"]).map(x=><div className="quick-card" key={x}><div className="quick-icon">{navIcon(x)}</div><b>{x}</b><span>Open section <ChevronRight size={14}/></span></div>)}</div>
+    <div className="quick-grid">{(role==="admin"?["Accounts","Students","Examinations","Student Results","Promotion"]:role==="student_affairs"?["Register Student","Student Records","Attendance"]:role==="financial"?["Payments","Payment Records","Student Debts","Reports"]:role==="teacher"?["My Classes","Enter Marks"]:["My Results","My Attendance","Announcements"]).map(x=><div className="quick-card" key={x} role="button" tabIndex={0} onClick={()=>setPage(x)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setPage(x);}}}><div className="quick-icon">{navIcon(x)}</div><b>{x}</b><span>Open section <ChevronRight size={14}/></span></div>)}</div>
   </>;
 }
 
