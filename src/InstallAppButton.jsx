@@ -34,13 +34,7 @@ export default function InstallAppButton() {
     };
   }, []);
 
-  const installApp = async () => {
-    if (!installPrompt) {
-      alert(
-        "Si aad u rakibto app-ka, fur Chrome menu-ga (⋮), kadib dooro Install app."
-      );
-      return;
-    }
+
 
     await installPrompt.prompt();
 
