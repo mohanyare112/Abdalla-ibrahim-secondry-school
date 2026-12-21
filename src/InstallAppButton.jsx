@@ -33,7 +33,13 @@ export default function InstallAppButton() {
       window.removeEventListener("appinstalled", handleInstalled);
     };
   }, []);
-
+  const installApp = async () => {
+    if (!installPrompt) {
+      alert(
+        "Si aad u rakibto app-ka, fur Chrome menu-ga (⋮), kadib dooro Install app."
+      );
+      return;
+    }
 
 
     await installPrompt.prompt();
