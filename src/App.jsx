@@ -15,7 +15,7 @@ const ROLES = {
   teacher: "Teacher"
 };
 const NAV = {
-  admin: ["Overview", "Accounts", "Students", "Classes & Subjects", "Examinations", "Student Results", "Finance", "Promotion", "Announcements"],
+  admin: ["Overview", "Accounts", "Students", "Classes & Subjects", "Examinations", "Student Results", "Student Rankings", "Finance", "Promotion", "Announcements"],
   student: ["My Overview", "My Results", "My Attendance", "Announcements"],
   student_affairs: ["Overview", "Register Student", "Student Records", "Attendance", "Announcements"],
   financial: ["Overview", "Payments", "Payment Records", "Student Debts", "Reports"],
@@ -157,7 +157,7 @@ console.log("PROFILE ROLE:", data.role);
 }
 
 function navIcon(label) {
-  const map = { Overview:LayoutDashboard, "My Overview":LayoutDashboard, Accounts:ShieldCheck, Students:Users, "Student Records":Users, "Register Student":Plus, "Classes & Subjects":BookOpen, Examinations:ClipboardList, "Student Results":GraduationCap, Attendance:CalendarDays, Finance:Wallet, "Record Payment":Wallet, "Payment Records":Wallet, Payments:Wallet, "Student Debts":Wallet, Reports:FileText, "Audit Logs":Activity, "My Results":GraduationCap, "My Attendance":CalendarDays, Announcements:Bell, "My Classes":Users, "Enter Marks":ClipboardList, Promotion:RefreshCw };
+  const map = { Overview:LayoutDashboard, "My Overview":LayoutDashboard, Accounts:ShieldCheck, Students:Users, "Student Records":Users, "Register Student":Plus, "Classes & Subjects":BookOpen, Examinations:ClipboardList, "Student Results":GraduationCap, "Student Rankings":GraduationCap, Attendance:CalendarDays, Finance:Wallet, "Record Payment":Wallet, "Payment Records":Wallet, Payments:Wallet, "Student Debts":Wallet, Reports:FileText, "Audit Logs":Activity, "My Results":GraduationCap, "My Attendance":CalendarDays, Announcements:Bell, "My Classes":Users, "Enter Marks":ClipboardList, Promotion:RefreshCw };
   const Icon = map[label] || LayoutDashboard;
   return <Icon size={18}/>;
 }
@@ -294,6 +294,7 @@ function Dashboard({ role, page, profile, setPage, setNotice }) {
   if (page === "Enter Marks") return <EnterMarks profile={profile} setNotice={setNotice}/>;
   if (page === "Examinations") return <Examinations setNotice={setNotice}/>;
   if (page === "Student Results" && role === "admin") return <AdminStudentResults setNotice={setNotice}/>;
+  if (page === "Student Rankings" && role === "admin") return <AdminStudentRankings/>;
   if (page === "Finance" || page === "Payments" || page === "Payment Records" || page === "Student Debts") return <Finance page={page} setNotice={setNotice} profile={profile} role={role}/>;
   if (page === "Reports" && role === "financial") return <FinancialReports setNotice={setNotice}/>;
   if (page === "My Results") return <Results rows={rows} loading={loading} publishedStage={publishedStage}/>;
@@ -315,7 +316,7 @@ function Overview({role,stats,profile,loading,setNotice}) {
 </div></div>
     <div className="stat-grid">{cards.map(([label,value,Icon])=><div className="stat-card" key={label}><div className="stat-top"><span>{label}</span><Icon size={19}/></div><strong>{loading?"…":value}</strong><small>Current school records</small></div>)}</div>
     <div className="section-heading"><div><h3>Quick access</h3><p>Choose a section from the menu to continue.</p></div></div>
-    <div className="quick-grid">{(role==="admin"?["Accounts","Students","Examinations","Student Results","Promotion"]:role==="student_affairs"?["Register Student","Student Records","Attendance"]:role==="financial"?["Payments","Payment Records","Student Debts","Reports"]:role==="teacher"?["My Classes","Enter Marks"]:["My Results","My Attendance","Announcements"]).map(x=><div className="quick-card" key={x} role="button" tabIndex={0} onClick={()=>setPage(x)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setPage(x);}}}><div className="quick-icon">{navIcon(x)}</div><b>{x}</b><span>Open section <ChevronRight size={14}/></span></div>)}</div>
+    <div className="quick-grid">{(role==="admin"?["Accounts","Students","Examinations","Student Results","Student Rankings","Promotion"]:role==="student_affairs"?["Register Student","Student Records","Attendance"]:role==="financial"?["Payments","Payment Records","Student Debts","Reports"]:role==="teacher"?["My Classes","Enter Marks"]:["My Results","My Attendance","Announcements"]).map(x=><div className="quick-card" key={x} role="button" tabIndex={0} onClick={()=>setPage(x)} onKeyDown={e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();setPage(x);}}}><div className="quick-icon">{navIcon(x)}</div><b>{x}</b><span>Open section <ChevronRight size={14}/></span></div>)}</div>
   </>;
 }
 
@@ -980,6 +981,170 @@ function AdminStudentResults({setNotice}) {
       const avg=values.length===11?values.reduce((a,b)=>a+b,0)/11:null;
       return <tr key={student.id}><td>{student.profiles?.login_id||"—"}</td><td>{student.profiles?.full_name||"—"}</td>{subjects.map(sub=>{const value=subjectMarks.get(sub);return <td key={sub}>{value===undefined?"—":`${value}/${maxMark}`}</td>;})}<td><b>{avg===null?"—":`${avg.toFixed(2)}/${maxMark}`}</b><small style={{display:"block"}}>{values.length===11?"11/11 subjects":"Pending • "+values.length+"/11 subjects"}</small></td></tr>;
     })}</tbody></table></div>}
+  </div>;
+}
+
+function AdminStudentRankings() {
+  const subjects = [
+    "English", "Somali", "Arabic", "Islamic", "History", "Geography",
+    "Chemistry", "Biology", "Physics", "Mathematics", "ICT"
+  ];
+  const stageNames = {
+    first_monthly: "First Monthly",
+    midterm_exam: "Midterm",
+    second_monthly: "Second Monthly",
+    final_exam: "Final Exam"
+  };
+  const [stage, setStage] = useState("first_monthly");
+  const [classFilter, setClassFilter] = useState("ALL");
+  const [year, setYear] = useState(null);
+  const [rankedRows, setRankedRows] = useState([]);
+  const [publishedClasses, setPublishedClasses] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      setLoading(true);
+      setError("");
+      setRankedRows([]);
+      try {
+        const activeYear = await getActiveAcademicYear();
+        const { data: publications, error: publicationError } = await supabase
+          .from("exam_publications")
+          .select("class_name,exam_stage,published")
+          .eq("academic_year_id", activeYear.id)
+          .eq("exam_stage", stage)
+          .eq("published", true);
+        if (publicationError) throw publicationError;
+
+        const classes = [...new Set((publications || [])
+          .map(item => item.class_name)
+          .filter(name => ["F1", "F2", "F3", "F4"].includes(name)))];
+        if (!alive) return;
+        setYear(activeYear);
+        setPublishedClasses(classes);
+
+        if (!classes.length) {
+          setRankedRows([]);
+          return;
+        }
+
+        const { data: studentRows, error: studentError } = await supabase
+          .from("students")
+          .select("id,class_name,profiles:profile_id(full_name,login_id)")
+          .in("class_name", classes)
+          .order("class_name", { ascending: true });
+        if (studentError) throw studentError;
+        const students = studentRows || [];
+        if (!students.length) {
+          setRankedRows([]);
+          return;
+        }
+
+        const { data: marks, error: marksError } = await supabase
+          .from("exam_results")
+          .select("student_id,subject_name,score,created_at")
+          .eq("academic_year_id", activeYear.id)
+          .eq("exam_stage", stage)
+          .in("student_id", students.map(student => student.id))
+          .order("created_at", { ascending: true });
+        if (marksError) throw marksError;
+
+        // If duplicate entries exist for a subject, the newest row wins.
+        const marksByStudent = new Map();
+        (marks || []).forEach(mark => {
+          if (!marksByStudent.has(mark.student_id)) marksByStudent.set(mark.student_id, new Map());
+          marksByStudent.get(mark.student_id).set(mark.subject_name, Number(mark.score));
+        });
+
+        const completeRows = students.map(student => {
+          const subjectMap = marksByStudent.get(student.id) || new Map();
+          const values = subjects.map(subject => subjectMap.get(subject));
+          const complete = values.length === 11 && values.every(value => Number.isFinite(value));
+          const average = complete ? values.reduce((sum, value) => sum + value, 0) / 11 : null;
+          return {
+            studentId: student.id,
+            className: student.class_name,
+            loginId: student.profiles?.login_id || "—",
+            fullName: student.profiles?.full_name || "—",
+            average
+          };
+        }).filter(student => student.average !== null);
+
+        if (alive) setRankedRows(completeRows);
+      } catch (err) {
+        if (alive) {
+          setError(err.message || "Student rankings lama soo qaadi karin.");
+          setRankedRows([]);
+          setPublishedClasses([]);
+        }
+      } finally {
+        if (alive) setLoading(false);
+      }
+    })();
+    return () => { alive = false; };
+  }, [stage]);
+
+  const selectedRows = rankedRows
+    .filter(student => classFilter === "ALL" || student.className === classFilter)
+    .sort((a, b) => b.average - a.average || a.fullName.localeCompare(b.fullName));
+  let previousAverage = null;
+  let currentRank = 0;
+  const visibleRows = selectedRows.map((student, index) => {
+    if (previousAverage === null || Math.abs(student.average - previousAverage) > 0.000001) {
+      currentRank = index + 1;
+      previousAverage = student.average;
+    }
+    return { ...student, rank: currentRank };
+  }).filter(student => student.rank <= 10);
+  const maxMark = stage.includes("monthly") ? 20 : 100;
+
+  return <div className="panel">
+    <div className="panel-title">
+      <div>
+        <h2>Student Rankings — Top 10</h2>
+        <p className="muted">Kala sarreynta ardayda iyadoo lagu salaynayo celceliska 11-ka maaddo.</p>
+      </div>
+      <GraduationCap/>
+    </div>
+    <div className="form-grid">
+      <Field label="Exam stage">
+        <select value={stage} onChange={event => setStage(event.target.value)}>
+          {Object.entries(stageNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+        </select>
+      </Field>
+      <Field label="Ranking group">
+        <select value={classFilter} onChange={event => setClassFilter(event.target.value)}>
+          <option value="ALL">Overall — All Classes</option>
+          { ["F1", "F2", "F3", "F4"].map(className => <option key={className} value={className}>{className} Top 10</option>)}
+        </select>
+      </Field>
+    </div>
+    <p className="muted">Academic Year: {academicYearLabel(year)} • Published classes: {publishedClasses.length ? publishedClasses.join(", ") : "None"}</p>
+    {loading ? <p className="empty">Loading rankings...</p>
+      : error ? <div className="hint">{error}</div>
+      : !publishedClasses.length ? <div className="hint">Marxaladdan imtixaanka weli looma publish-gareyn fasallada F1–F4.</div>
+      : classFilter !== "ALL" && !publishedClasses.includes(classFilter) ? <div className="hint">{classFilter} weli looma publish-gareyn marxaladdan.</div>
+      : !visibleRows.length ? <div className="hint">Weli ma jiraan arday dhammeystiray 11-ka maaddo ee marxaladdan.</div>
+      : <>
+        <div className="table-wrap">
+          <table>
+            <thead><tr><th>Rank</th><th>Student ID</th><th>Student Name</th><th>Class</th><th>Average</th></tr></thead>
+            <tbody>
+              {visibleRows.map(student => <tr key={student.studentId}>
+                <td><b>{student.rank}</b></td>
+                <td>{student.loginId}</td>
+                <td>{student.fullName}</td>
+                <td>{student.className}</td>
+                <td><b>{student.average.toFixed(2)} / {maxMark}</b></td>
+              </tr>)}
+            </tbody>
+          </table>
+        </div>
+        <p className="hint">Waxaa la muujiyey {visibleRows.length} arday. Ardayda dhibco isku mid ah hesha waxay wadaagaan rank isku mid ah. Arday aan 11-ka maaddo dhammeystirin ranking-ka laguma daro.</p>
+      </>}
   </div>;
 }
 
